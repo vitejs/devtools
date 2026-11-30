@@ -20,6 +20,7 @@ packages:
   - packages/*
   - examples/*
   - playgrounds/*
+  - playgrounds/vite-task/packages/*
   - '!playgrounds/production'
   - '!playgrounds/production-nuxt'
   - docs
@@ -29,15 +30,15 @@ packages:
 overrides:
   # provenance downgrade (https://npmx.dev/package-timeline/@humanwhocodes/momoa/v/3.3.10)
   '@humanwhocodes/momoa': 3.3.10
-  '@nuxt/devtools': &nuxt-devtools ^4.2.0
-  '@nuxt/kit': &nuxt 4.6.4
+  '@nuxt/devtools': &nuxt-devtools ^4.2.1
+  '@nuxt/kit': &nuxt ^4.7.0
   '@nuxt/vite-builder': *nuxt
   '@rolldown/debug': 'catalog:deps'
   '@vitejs/devtools': 'workspace:*'
   cac: 'catalog:deps'
   chokidar: 'catalog:devtools'
   compression: ^1.8.2
-  devframe: &devframe ^1.3.6
+  devframe: &devframe ^1.4.0
   # Keep the whole devframe family on one lockstep version. @nuxt/devtools
   # still pins @devframes/*@^0.9, so without these the plugins it drags in
   # bind against devframe 0.10 and crash on APIs 0.10 removed.
@@ -61,11 +62,10 @@ overrides:
   '@devframes/vite': *devframe
   esbuild: 'catalog:build'
   langium: 'catalog:resolutions'
-  nitropack: 'catalog:build'
   nuxt: *nuxt
   semver: 'catalog:resolutions'
   shiki: &shiki ^4.6.0
-  storybook: &storybook ^10.6.7
+  storybook: &storybook ^10.6.9
   twoslash: 'catalog:docs'
   unocss: &unocss ^66.13.0
   vite: 'catalog:build'
@@ -81,23 +81,23 @@ allowBuilds:
 catalogs:
   build:
     '@antfu/ni': ^30.6.0
-    '@nuxt/icon': ^2.6.2
+    '@nuxt/icon': ^2.6.3
     '@nuxt/kit': *nuxt
     '@unocss/nuxt': *unocss
     '@vitejs/plugin-vue': ^6.0.11
-    '@vueuse/nuxt': &vueuse ^15.0.0
+    '@vueuse/nuxt': &vueuse ^15.1.0
     archiver: ^8.0.0
     esbuild: ^0.28.2
     magic-string: ^1.4.5
-    nitropack: ^2.13.6
     nuxt: *nuxt
     tsdown: ^0.23.7
     tsx: ^4.23.15
-    turbo: ^2.11.11
+    turbo: ^2.11.13
     unocss: *unocss
     unplugin-vue: ^8.0.1
     unrun: ^0.3.1
     vite: ^8.3.8
+    vite-plus: 1.6.0 # Keep in sync with playgrounds/vite-task/pnpm-workspace.yaml.
   deps:
     '@devframes/agentic': *devframe
     '@devframes/hub': *devframe
@@ -113,50 +113,50 @@ catalogs:
     '@devframes/plugin-og': *devframe
     '@devframes/plugin-terminals': *devframe
     '@devframes/vite': *devframe
-    '@oxlint-config-inspector/core': ^1.1.9
-    '@rolldown/debug': ^1.3.2
+    '@oxlint-config-inspector/core': ^1.1.11
+    '@rolldown/debug': ^1.3.3
     actionspack: ^0.1.5
-    cac: ^7.1.0
+    cac: ^7.1.1
     devframe: *devframe
     diff: ^9.0.0
     envinfo: ^7.21.0
     h3: ^2.0.8
     local-pkg: ^2.0.0
     mrmime: ^2.0.1
-    nostics: ^1.3.0
+    nostics: ^1.4.0
     obug: ^3.0.0
     p-limit: ^7.3.3
     package-manager-detector: ^1.9.0
     pathe: ^2.0.3
     perfect-debounce: ^2.1.0
-    tinyexec: ^1.3.1
+    tinyexec: ^1.4.0
     tinyglobby: ^0.2.17
     unstorage: ^1.17.6
-    vue: ^3.5.45
+    vue: ^3.5.46
     webext-bridge: ^6.0.1
   devtools:
     '@antfu/eslint-config': 9.5.1
     '@nuxt/devtools': *nuxt-devtools
     '@nuxt/eslint': ^1.17.0
-    '@typescript-eslint/utils': ^8.72.2
+    '@typescript-eslint/utils': ^8.74.0
     '@unocss/eslint-config': *unocss
     '@unocss/preset-web-fonts': *unocss
-    axe-core: ^4.14.0
+    axe-core: ^4.14.1
     bumpp: ^12.3.0
     chokidar: ^6.0.0
     eslint: ^10.15.0
-    knip: ^6.45.1
+    knip: ^6.48.0
     nano-staged: ^1.0.2
-    oxfmt: ^0.78.0
-    oxlint: ^1.93.0
+    oxfmt: ^0.80.0
+    oxlint: ^1.95.0
     prompts: ^2.4.2
     serve: ^14.2.8
     simple-git-hooks: ^2.14.0
     skills-npm: ^4.1.0
-    solid-js: ^1.9.19
+    solid-js: ^2.0.4
     typescript: ^6.0.3
     vite-plugin-inspect: ^12.1.0
-    vite-plugin-solid: ^2.11.16
+    vite-plugin-solid: ^2.11.17
     vue-tsc: ^3.3.14
   docs:
     '@shikijs/vitepress-twoslash': *shiki
@@ -169,8 +169,8 @@ catalogs:
   frontend:
     '@floating-ui/dom': ^1.8.0
     '@humanwhocodes/momoa': ^3.3.13
-    '@json-render/core': ^0.23.1
-    '@json-render/vue': ^0.23.1
+    '@json-render/core': ^0.23.2
+    '@json-render/vue': ^0.23.2
     '@vueuse/components': *vueuse
     '@vueuse/core': *vueuse
     '@vueuse/router': *vueuse
@@ -178,7 +178,7 @@ catalogs:
     d3-hierarchy: ^3.1.3
     d3-shape: ^3.2.1
     diff-match-patch-es: ^2.0.1
-    dompurify: ^3.4.18
+    dompurify: ^3.5.0
     floating-vue: ^5.4.0
     fuse.js: ^7.5.0
     idb-keyval: ^6.3.0
@@ -201,19 +201,19 @@ catalogs:
     '@iconify-json/codicon': ^1.2.78
     '@iconify-json/fluent': ^1.2.62
     '@iconify-json/fluent-emoji-flat': ^1.2.6
-    '@iconify-json/logos': ^1.2.20
-    '@iconify-json/lucide': ^1.2.155
+    '@iconify-json/logos': ^1.2.21
+    '@iconify-json/lucide': ^1.2.159
     '@iconify-json/material-icon-theme': ^1.2.77
-    '@iconify-json/octicon': ^1.2.40
+    '@iconify-json/octicon': ^1.2.41
     '@iconify-json/ph': ^1.2.2
     '@iconify-json/radix-icons': ^1.2.6
     '@iconify-json/ri': ^1.2.10
-    '@iconify-json/simple-icons': ^1.2.102
+    '@iconify-json/simple-icons': ^1.2.104
     '@iconify-json/svg-spinners': ^1.2.4
     '@iconify-json/system-uicons': ^1.2.4
-    '@iconify-json/tabler': ^1.2.46
+    '@iconify-json/tabler': ^1.2.47
     '@iconify-json/twemoji': ^1.2.5
-    '@iconify-json/vscode-icons': ^1.2.99
+    '@iconify-json/vscode-icons': ^1.2.100
   inlined:
     '@antfu/utils': ^9.3.0
     '@clack/prompts': ^1.9.0
@@ -229,16 +229,16 @@ catalogs:
   testing:
     playwright-core: ^1.65.1
     tsnapi: ^1.6.1
-    vitest: ^5.1.0
+    vitest: ^5.1.2
   types:
     '@types/archiver': ^8.0.0
-    '@types/chrome': ^0.3.7
+    '@types/chrome': ^0.3.8
     '@types/connect': ^3.4.38
     '@types/d3': ^7.4.3
     '@types/d3-hierarchy': ^3.1.7
     '@types/envinfo': ^7.8.4
     '@types/picomatch': ^4.0.3
     '@types/prompts': ^2.4.9
-    '@types/react': ^19.3.0
+    '@types/react': ^19.3.3
     '@types/react-dom': ^19.3.0
     '@types/ws': ^8.18.2
