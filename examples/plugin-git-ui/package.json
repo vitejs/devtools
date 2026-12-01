@@ -1,7 +1,7 @@
 {
   "name": "example-plugin-git-ui",
   "type": "module",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "private": true,
   "exports": {
     ".": "./dist/index.mjs",
