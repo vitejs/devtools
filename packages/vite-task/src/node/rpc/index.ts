@@ -1,6 +1,7 @@
 import type { RpcDefinitionsToFunctions } from '@vitejs/devtools-kit'
 import type { DevframeNodeContext } from 'devframe/types'
 import type { GetPlanOptions } from '../../shared/types'
+import type { runTaskFunctions } from './run-task'
 import { createDefineWrapperWithContext } from 'devframe/rpc'
 import { loadRunPlan, loadTaskGraph } from '../tasks'
 
@@ -31,8 +32,12 @@ export const getPlan = defineRpcFunction({
 })
 
 export const rpcFunctions = [getGraph, getPlan] as const
-export type ServerFunctions = RpcDefinitionsToFunctions<typeof rpcFunctions>
+export type ServerFunctions = RpcDefinitionsToFunctions<readonly [...typeof rpcFunctions, ...typeof runTaskFunctions]>
 
 declare module 'devframe/types' {
+  interface DevframeConnectionConfigsRegistry {
+    viteTask: { runTask: boolean }
+  }
+
   interface DevframeRpcServerFunctions extends ServerFunctions {}
 }

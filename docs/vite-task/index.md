@@ -8,7 +8,7 @@ DevTools for Vite Task (`@vitejs/devtools-vite-task`) lets you explore your Vite
 
 ## What it does
 
-Select a task from the list or graph to see its run plan. DevTools builds the plan with `vp run --dry-run`.
+Select a task from the list or graph to see its run plan. DevTools builds the plan with `vp run --dry-run`. With a live DevTools connection, click **Run** to execute the selected task in a DevTools terminal.
 
 - **Task Flow** — follow the planned order of tasks and expand a task to inspect its steps. When a cached run is available, its duration appears next to the task or step.
 - **Commands** — inspect each command and its cache status. **Inputs** and **Outputs** list the paths recorded for the cached run. Look under **Changes** to see which files or settings have changed since then.

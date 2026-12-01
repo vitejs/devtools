@@ -36,21 +36,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function runJson(workspaceRoot: string, args: string[], format: 'graph'): Promise<TaskGraph>
-function runJson(workspaceRoot: string, args: string[], format: 'plan'): Promise<RunPlan>
-async function runJson(workspaceRoot: string, args: string[], format: 'graph' | 'plan'): Promise<TaskGraph | RunPlan> {
+export function resolveVpExecutable(workspaceRoot: string) {
   const executable = join(workspaceRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vp.cmd' : 'vp')
   const stat = statSync(executable, { throwIfNoEntry: false })
   if (!stat)
     throw diagnostics.VTKDT0001({ executable })
+  return { executable, mtimeMs: stat.mtimeMs }
+}
 
-  if (versionChecks.get(executable)?.mtimeMs !== stat.mtimeMs) {
+function runJson(workspaceRoot: string, args: string[], format: 'graph'): Promise<TaskGraph>
+function runJson(workspaceRoot: string, args: string[], format: 'plan'): Promise<RunPlan>
+async function runJson(workspaceRoot: string, args: string[], format: 'graph' | 'plan'): Promise<TaskGraph | RunPlan> {
+  const { executable, mtimeMs } = resolveVpExecutable(workspaceRoot)
+
+  if (versionChecks.get(executable)?.mtimeMs !== mtimeMs) {
     const check = checkVersion(workspaceRoot, executable).catch((error) => {
       if (versionChecks.get(executable)?.check === check)
         versionChecks.delete(executable)
       throw error
     })
-    versionChecks.set(executable, { mtimeMs: stat.mtimeMs, check })
+    versionChecks.set(executable, { mtimeMs, check })
   }
   await versionChecks.get(executable)!.check
 
@@ -85,15 +90,20 @@ export async function loadTaskGraph(workspaceRoot: string): Promise<TaskGraph> {
   return graph
 }
 
-export async function loadRunPlan(workspaceRoot: string, options: GetPlanOptions): Promise<RunPlan> {
-  if (typeof options.task !== 'string' || !options.task.trim() || options.task.startsWith('-'))
-    throw diagnostics.VTKDT0005({ task: String(options.task) })
+export async function resolveTaskSelector(workspaceRoot: string, task: string): Promise<string[]> {
+  if (typeof task !== 'string' || !task.trim() || task.startsWith('-'))
+    throw diagnostics.VTKDT0005({ task: String(task) })
   // Refresh reloads the graph when task selectors become stale.
-  if (!taskSelectorsByWorkspace.get(workspaceRoot)?.has(options.task))
+  if (!taskSelectorsByWorkspace.get(workspaceRoot)?.has(task))
     await loadTaskGraph(workspaceRoot)
-  const selector = taskSelectorsByWorkspace.get(workspaceRoot)?.get(options.task)
+  const selector = taskSelectorsByWorkspace.get(workspaceRoot)?.get(task)
   if (!selector)
-    throw diagnostics.VTKDT0005({ task: options.task })
+    throw diagnostics.VTKDT0005({ task })
 
+  return selector
+}
+
+export async function loadRunPlan(workspaceRoot: string, options: GetPlanOptions): Promise<RunPlan> {
+  const selector = await resolveTaskSelector(workspaceRoot, options.task)
   return runJson(workspaceRoot, ['run', '--dry-run', '--json', ...(options.verbose ? ['-vv'] : []), ...selector], 'plan')
 }
