@@ -1,13 +1,21 @@
-import type { GetPlanOptions, RunPlan, TaskGraph } from '../shared/types'
+import type { GetPlanOptions, GraphTask, RunPlan, TaskGraph } from '../shared/types'
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { x } from 'tinyexec'
 import { isVitePlusVersionSupported } from '../shared/version'
 import { diagnostics } from './diagnostics'
+import { findWorkspacePackageDirs, readTaskManifest, sourceKind } from './task-source'
 
 const versionChecks = new Map<string, { mtimeMs: number, check: Promise<void> }>()
-const taskSelectorsByWorkspace = new Map<string, Map<string, string[]>>()
+interface IndexedTask {
+  task: GraphTask
+  packageDir: string
+  selector: string[]
+}
+
+let nextGraphRequest = 0
+const tasksByWorkspace = new Map<string, { request: number, tasks: Map<string, IndexedTask> }>()
 
 async function execute(workspaceRoot: string, executable: string, args: string[]): Promise<string> {
   const command = `vp ${args.join(' ')}`
@@ -69,29 +77,64 @@ async function runJson(workspaceRoot: string, args: string[], format: 'graph' | 
   return value as TaskGraph | RunPlan
 }
 
+async function readManifests(workspaceRoot: string, directories: Iterable<string>) {
+  const manifests = new Map<string, Awaited<ReturnType<typeof readTaskManifest>>>()
+  const dirs = [...new Set(directories)]
+  const batchSize = 16
+  for (let offset = 0; offset < dirs.length; offset += batchSize) {
+    await Promise.all(dirs.slice(offset, offset + batchSize).map(async (dir) => {
+      manifests.set(dir, await readTaskManifest(workspaceRoot, dir))
+    }))
+  }
+  return manifests
+}
+
 export async function loadTaskGraph(workspaceRoot: string): Promise<TaskGraph> {
+  const request = ++nextGraphRequest
+  const knownDirs = new Set([resolve(workspaceRoot), ...await findWorkspacePackageDirs(workspaceRoot)])
+  for (const entry of tasksByWorkspace.get(workspaceRoot)?.tasks.values() ?? [])
+    knownDirs.add(entry.packageDir)
+  const initialManifests = await readManifests(workspaceRoot, knownDirs)
+  // The CLI can spell a symlinked workspace root differently from the host.
+  const before = new Map([...initialManifests.values()]
+    .filter(manifest => manifest !== undefined)
+    .map(manifest => [manifest.path, manifest]))
   const graph = await runJson(workspaceRoot, ['run', '--json'], 'graph')
-  const taskSelectors = new Map<string, string[]>()
+  const after = await readManifests(workspaceRoot, Object.keys(graph.packages).map(pkg => resolve(graph.workspaceRoot, pkg)))
+  const tasks = new Map<string, IndexedTask>()
   for (const [id, task] of Object.entries(graph.tasks)) {
     // Graph IDs use package paths; the CLI expects package names or a directory filter.
     const packageName = graph.packages[task.package]?.name
-    taskSelectors.set(id, task.package === '.'
+    const selector = task.package === '.'
       ? [task.name]
       : packageName
         ? [`${packageName}#${task.name}`]
-        : ['--filter', `./${task.package}`, '--fail-if-no-match', task.name])
+        : ['--filter', `./${task.package}`, '--fail-if-no-match', task.name]
+    const packageDir = resolve(graph.workspaceRoot, task.package)
+    const manifest = after.get(packageDir)
+    task.sourceKind = sourceKind(task, manifest)
+    // A string command can come from either source. Both manifest reads must agree.
+    if (manifest && typeof task.command === 'string' && sourceKind(task, before.get(manifest.path)) !== task.sourceKind)
+      task.sourceKind = 'unknown'
+    tasks.set(id, { task, packageDir, selector })
   }
-  taskSelectorsByWorkspace.set(workspaceRoot, taskSelectors)
+  // A slower refresh must not replace the index used by a newer view.
+  if (request > (tasksByWorkspace.get(workspaceRoot)?.request ?? 0))
+    tasksByWorkspace.set(workspaceRoot, { request, tasks })
   return graph
+}
+
+export function getIndexedTask(workspaceRoot: string, id: string): IndexedTask | undefined {
+  return tasksByWorkspace.get(workspaceRoot)?.tasks.get(id)
 }
 
 export async function loadRunPlan(workspaceRoot: string, options: GetPlanOptions): Promise<RunPlan> {
   if (typeof options.task !== 'string' || !options.task.trim() || options.task.startsWith('-'))
     throw diagnostics.VTKDT0005({ task: String(options.task) })
   // Refresh reloads the graph when task selectors become stale.
-  if (!taskSelectorsByWorkspace.get(workspaceRoot)?.has(options.task))
+  if (!getIndexedTask(workspaceRoot, options.task))
     await loadTaskGraph(workspaceRoot)
-  const selector = taskSelectorsByWorkspace.get(workspaceRoot)?.get(options.task)
+  const selector = getIndexedTask(workspaceRoot, options.task)?.selector
   if (!selector)
     throw diagnostics.VTKDT0005({ task: options.task })
 
