@@ -5,7 +5,7 @@ import process from 'node:process'
 import { x } from 'tinyexec'
 import { isVitePlusVersionSupported } from '../shared/version'
 import { diagnostics } from './diagnostics'
-import { readTaskManifest, sourceKind } from './task-source'
+import { findWorkspacePackageDirs, readTaskManifest, sourceKind } from './task-source'
 
 const versionChecks = new Map<string, { mtimeMs: number, check: Promise<void> }>()
 interface IndexedTask {
@@ -77,11 +77,12 @@ async function runJson(workspaceRoot: string, args: string[], format: 'graph' | 
   return value as TaskGraph | RunPlan
 }
 
-async function readManifests(workspaceRoot: string, directories: string[]) {
+async function readManifests(workspaceRoot: string, directories: Iterable<string>) {
   const manifests = new Map<string, Awaited<ReturnType<typeof readTaskManifest>>>()
+  const dirs = [...new Set(directories)]
   const batchSize = 16
-  for (let offset = 0; offset < directories.length; offset += batchSize) {
-    await Promise.all(directories.slice(offset, offset + batchSize).map(async (dir) => {
+  for (let offset = 0; offset < dirs.length; offset += batchSize) {
+    await Promise.all(dirs.slice(offset, offset + batchSize).map(async (dir) => {
       manifests.set(dir, await readTaskManifest(workspaceRoot, dir))
     }))
   }
@@ -90,14 +91,17 @@ async function readManifests(workspaceRoot: string, directories: string[]) {
 
 export async function loadTaskGraph(workspaceRoot: string): Promise<TaskGraph> {
   const request = ++nextGraphRequest
-  const knownDirs = new Set([resolve(workspaceRoot)])
+  const knownDirs = new Set([resolve(workspaceRoot), ...await findWorkspacePackageDirs(workspaceRoot)])
   for (const entry of tasksByWorkspace.get(workspaceRoot)?.tasks.values() ?? [])
     knownDirs.add(entry.packageDir)
-  const before = await readManifests(workspaceRoot, [...knownDirs])
+  const initialManifests = await readManifests(workspaceRoot, knownDirs)
+  // The CLI can spell a symlinked workspace root differently from the host.
+  const before = new Map([...initialManifests.values()]
+    .filter(manifest => manifest !== undefined)
+    .map(manifest => [manifest.path, manifest]))
   const graph = await runJson(workspaceRoot, ['run', '--json'], 'graph')
   const after = await readManifests(workspaceRoot, Object.keys(graph.packages).map(pkg => resolve(graph.workspaceRoot, pkg)))
   const tasks = new Map<string, IndexedTask>()
-  const configsToConfirm = new Map<string, GraphTask>()
   for (const [id, task] of Object.entries(graph.tasks)) {
     // Graph IDs use package paths; the CLI expects package names or a directory filter.
     const packageName = graph.packages[task.package]?.name
@@ -107,23 +111,12 @@ export async function loadTaskGraph(workspaceRoot: string): Promise<TaskGraph> {
         ? [`${packageName}#${task.name}`]
         : ['--filter', `./${task.package}`, '--fail-if-no-match', task.name]
     const packageDir = resolve(graph.workspaceRoot, task.package)
-    task.sourceKind = sourceKind(task, after.get(packageDir))
-    if (task.sourceKind === 'config' && typeof task.command === 'string') {
-      if (!before.has(packageDir))
-        configsToConfirm.set(id, task)
-      else if (sourceKind(task, before.get(packageDir)) !== 'config')
-        task.sourceKind = 'unknown'
-    }
+    const manifest = after.get(packageDir)
+    task.sourceKind = sourceKind(task, manifest)
+    // A string command can come from either source. Both manifest reads must agree.
+    if (manifest && typeof task.command === 'string' && sourceKind(task, before.get(manifest.path)) !== task.sourceKind)
+      task.sourceKind = 'unknown'
     tasks.set(id, { task, packageDir, selector })
-  }
-  // A newly discovered package had no manifest snapshot before the CLI ran.
-  // Confirm its inferred config tasks still exist after reading the manifest.
-  if (configsToConfirm.size) {
-    const current = await runJson(workspaceRoot, ['run', '--json'], 'graph').catch(() => undefined)
-    for (const [id, task] of configsToConfirm) {
-      if (current?.tasks[id]?.command !== task.command)
-        task.sourceKind = 'unknown'
-    }
   }
   // A slower refresh must not replace the index used by a newer view.
   if (request > (tasksByWorkspace.get(workspaceRoot)?.request ?? 0))

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -18,6 +18,7 @@ let plan: Record<string, unknown>
 
 beforeEach(() => {
   workspaceRoot = mkdtempSync(join(tmpdir(), 'vite-task-test-'))
+  writeFileSync(join(workspaceRoot, 'pnpm-workspace.yaml'), 'packages: ["packages/*", "apps/*"]\n')
   const bin = join(workspaceRoot, 'node_modules', '.bin')
   mkdirSync(bin, { recursive: true })
   writeFileSync(join(bin, process.platform === 'win32' ? 'vp.cmd' : 'vp'), '')
@@ -135,6 +136,117 @@ it.each(['new', 'known'])('does not offer the package config for a script delete
   ctx.rpc.register(editor)
   expect(await getSource(id)).toEqual({ kind: 'unknown', canOpen: false })
   await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', id, 'config', 'lint')).rejects.toMatchObject({ name: 'VTKDT0006' })
+  expect(editor.handler).not.toHaveBeenCalled()
+})
+
+it.each(['new', 'known'])('does not open a script added after the CLI read a config task (%s package)', async (pkg) => {
+  const dir = join(workspaceRoot, 'packages/lib')
+  mkdirSync(dir, { recursive: true })
+  const path = join(dir, 'package.json')
+  writeFileSync(path, '{}')
+  writeFileSync(join(dir, 'vite.config.ts'), 'export default { run: { tasks: { lint: "lint" } } }')
+  const id = 'packages/lib#lint'
+  graph.tasks = { [id]: { name: 'lint', package: 'packages/lib', command: 'lint' } }
+  if (pkg === 'known')
+    await loadTaskGraph(workspaceRoot)
+  let saved = false
+  command.mockImplementation(async (_, args) => {
+    if (args[0] === '--version')
+      return { stdout: 'vp v1.6.0' }
+    if (saved)
+      throw new Error('Task lint conflicts with a package.json script of the same name')
+    const stdout = JSON.stringify(graph)
+    writeFileSync(path, '{"scripts":{"lint":"lint"}}')
+    saved = true
+    return { stdout }
+  })
+
+  const { ctx, editor, getSource } = await createTaskHost(workspaceRoot)
+  ctx.rpc.register(editor)
+  expect(await getSource(id)).toEqual({ kind: 'unknown', canOpen: false })
+  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', id, 'script', 'lint')).rejects.toMatchObject({ name: 'VTKDT0006' })
+  expect(editor.handler).not.toHaveBeenCalled()
+})
+
+it.each(['pnpm', 'workspaces array', 'workspaces object'])('opens a dynamically generated command on first load (%s)', async (format) => {
+  if (format !== 'pnpm') {
+    rmSync(join(workspaceRoot, 'pnpm-workspace.yaml'))
+    const workspaces = format === 'workspaces array' ? ['packages/*'] : { packages: ['packages/*'] }
+    writeFileSync(join(workspaceRoot, 'package.json'), JSON.stringify({ workspaces }))
+  }
+  const dir = join(workspaceRoot, 'packages/lib')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), '{}')
+  const config = join(dir, 'vite.config.mjs')
+  writeFileSync(config, 'export default { run: { tasks: { build: "echo " + Date.now() } } }')
+  const id = 'packages/lib#build'
+  let generation = 0
+  command.mockImplementation(async (_, args) => {
+    if (args[0] === '--version')
+      return { stdout: 'vp v1.6.0' }
+    graph.tasks = { [id]: { name: 'build', package: 'packages/lib', command: `echo ${++generation}` } }
+    return { stdout: JSON.stringify(graph) }
+  })
+
+  const { ctx, editor, getSource, snapshot } = await createTaskHost(workspaceRoot)
+  ctx.rpc.register(editor)
+  expect(await getSource(id)).toEqual({ kind: 'config', canOpen: true })
+  await ctx.rpc.invokeLocal('vite-task:open-task-source', id, 'config', snapshot.tasks[id]!.command)
+  expect(editor.handler).toHaveBeenCalledExactlyOnceWith(config)
+  expect(generation).toBe(1)
+})
+
+it.each([
+  ['packages/{lib}', 'packages/lib', 'packages/lib'],
+  ['(?i)packages/L*', 'packages/lib', 'packages/lib'],
+  ['linked/*', 'linked/lib', 'packages/lib'],
+  ['packages/{lib}', 'packages/lib', 'shared/lib'],
+  ['packages/a+b', 'packages/a+b', 'shared/lib'],
+])('recognizes a script on first load with %s at %s backed by %s', async (pattern, pkg, physical) => {
+  const dir = join(workspaceRoot, physical)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), '{"scripts":{"lint":"lint"}}')
+  writeFileSync(join(workspaceRoot, 'pnpm-workspace.yaml'), JSON.stringify({ packages: ['apps/*', pattern] }))
+  if (pattern === 'linked/*') {
+    symlinkSync(join(workspaceRoot, 'packages'), join(workspaceRoot, 'linked'), 'junction')
+  }
+  else if (pkg !== physical) {
+    mkdirSync(join(workspaceRoot, 'packages'))
+    symlinkSync(dir, join(workspaceRoot, pkg), 'junction')
+    symlinkSync(join(workspaceRoot, 'packages'), join(dir, 'loop'), 'junction')
+  }
+  const id = `${pkg}#lint`
+  graph.packages = { [pkg]: {} }
+  graph.tasks = { [id]: { name: 'lint', package: pkg, command: 'lint' } }
+  const { ctx, editor, getSource } = await createTaskHost(workspaceRoot)
+  ctx.rpc.register(editor)
+  expect(await getSource(id)).toEqual({ kind: 'script', canOpen: true })
+  await ctx.rpc.invokeLocal('vite-task:open-task-source', id, 'script', 'lint')
+  expect(editor.handler).toHaveBeenCalledExactlyOnceWith(`${join(dir, 'package.json')}:1:13`)
+})
+
+it.each(['script', 'config'])('keeps a task unknown when a manifest edit switches its %s source without changing its command', async (initial) => {
+  const dir = join(workspaceRoot, 'packages/lib')
+  mkdirSync(dir, { recursive: true })
+  const path = join(dir, 'package.json')
+  const withScript = '{"scripts":{"lint":"lint"}}'
+  writeFileSync(path, initial === 'script' ? withScript : '{}')
+  writeFileSync(join(dir, 'vite.config.ts'), '')
+  const id = 'packages/lib#lint'
+  command.mockImplementation(async (_, args) => {
+    if (args[0] === '--version')
+      return { stdout: 'vp v1.6.0' }
+    const stdout = JSON.stringify(graph)
+    // The package config supplies the same command whenever the script is absent.
+    writeFileSync(path, initial === 'script' ? '{}' : withScript)
+    return { stdout }
+  })
+
+  const { ctx, editor, getSource } = await createTaskHost(workspaceRoot)
+  ctx.rpc.register(editor)
+  expect(await getSource(id)).toEqual({ kind: 'unknown', canOpen: false })
+  const changed = initial === 'script' ? 'config' : 'script'
+  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', id, changed, 'lint')).rejects.toMatchObject({ name: 'VTKDT0006' })
   expect(editor.handler).not.toHaveBeenCalled()
 })
 

@@ -40,7 +40,8 @@
     "devframe": "catalog:deps",
     "jsonc-parser": "catalog:deps",
     "nostics": "catalog:deps",
-    "tinyexec": "catalog:deps"
+    "tinyexec": "catalog:deps",
+    "yaml": "catalog:deps"
   },
   "devDependencies": {
     "@unocss/nuxt": "catalog:build",
