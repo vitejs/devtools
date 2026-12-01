@@ -26,6 +26,7 @@ describe('devToolsServer lifecycle', () => {
     const viteDevServer = {
       config: {
         root: process.cwd(),
+        base: '/',
         server: {},
       },
       middlewares: {
