@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { Label, LineData } from '../../../src/types'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { Tooltip as VTooltip } from 'floating-vue'
 import { calculateErrorHeight, getFileExt, processLabelHtml } from '~/composables/useFileUtils'
+import { measureLintMarkers } from '~/utils/lint-marker-positions'
 
 interface Props {
   lineData: LineData
@@ -44,26 +46,30 @@ function getMessageForLabel(column: number) {
   return null
 }
 
-// Compute the label's vertical position style
-function getLabelVerticalStyle(labelIndex: number, baseLeft = 0) {
-  const label = sortedLabels.value[labelIndex]
-  if (!label) {
-    return { left: '0ch' }
-  }
+const sourceBlock = useTemplateRef('sourceBlock')
+const markerPositions = shallowRef<ReturnType<typeof measureLintMarkers>>()
 
-  return {
-    left: `calc(${Math.floor((label.span.length - 1) / 2) + baseLeft}ch)`,
+function updateMarkerPositions() {
+  if (sourceBlock.value) {
+    markerPositions.value = measureLintMarkers(
+      sourceBlock.value,
+      currentLineCode.value,
+      sortedLabels.value,
+    )
   }
 }
 
-// Generate the label indicator
-function generateLabelIndicator(label: Label) {
-  const preDashes = Math.floor((label.span.length - 1) / 2)
-  const postDashes = Math.ceil((label.span.length - 1) / 2)
+watch([sourceBlock, currentLineCode, fileExt, sortedLabels], updateMarkerPositions, {
+  flush: 'post',
+})
+useResizeObserver(sourceBlock, updateMarkerPositions)
+useEventListener(() => sourceBlock.value?.ownerDocument.fonts, 'loadingdone', updateMarkerPositions)
 
+function markerStyle(label: Label) {
+  const position = markerPositions.value?.get(label)
   return {
-    preDashes: Array.from({ length: preDashes }, (_, i) => i),
-    postDashes: Array.from({ length: postDashes }, (_, i) => i),
+    'left': `${position?.left ?? 0}px`,
+    '--marker-width': `${Math.max(1, position?.width ?? 0)}px`,
   }
 }
 
@@ -83,7 +89,9 @@ function severityClass(severity: string | undefined) {
       <div class="flex gap-4 items-start">
         <span class="op-fade font-mono text-sm relative top-3px">{{ lineData.line }}</span>
         <div class="flex-1">
-          <Shiki :code="currentLineCode" :ext="fileExt" />
+          <div ref="sourceBlock" class="w-max">
+            <Shiki :code="currentLineCode" :ext="fileExt" />
+          </div>
 
           <div class="flex relative" :style="{ minHeight: `${errorHeight}px`, top: '-10px' }">
             <a
@@ -93,29 +101,19 @@ function severityClass(severity: string | undefined) {
               :href="getMessageForLabel(label.span.column)?.url"
               class="absolute whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
               group
-              :style="{ left: `calc(${label.span.column - 1}ch)` }"
+              :style="markerStyle(label)"
             >
               <VTooltip :delay="{ show: 100, hide: 200 }" :popper-triggers="['hover']">
                 <div>
-                  <div>
-                    <span v-for="i in generateLabelIndicator(label).preDashes" :key="`pre-${i}`"
-                      >─</span
-                    >
-                    <span>┬</span>
-                    <span v-for="i in generateLabelIndicator(label).postDashes" :key="`post-${i}`"
-                      >─</span
-                    >
-                  </div>
+                  <div class="marker-underline" aria-hidden="true" />
                   <div
-                    v-for="i in (sortedLabels.length - labelIndex - 1) * 2"
-                    :key="`bar-${i}`"
-                    class="relative"
-                    :style="getLabelVerticalStyle(labelIndex, -1)"
-                  >
-                    │
-                  </div>
-                  <div class="relative flex" :style="getLabelVerticalStyle(labelIndex)">
-                    <div>╰─</div>
+                    v-if="labelIndex < sortedLabels.length - 1"
+                    class="marker-stem"
+                    :style="{ height: `${(sortedLabels.length - labelIndex - 1) * 2}lh` }"
+                    aria-hidden="true"
+                  />
+                  <div class="marker-connector flex">
+                    <div aria-hidden="true">╰─</div>
                     <div
                       v-if="(label as any).label"
                       class="ml1"
@@ -148,3 +146,39 @@ function severityClass(severity: string | undefined) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.marker-underline {
+  position: relative;
+  width: var(--marker-width);
+  height: 1lh;
+}
+
+.marker-underline::before,
+.marker-underline::after {
+  position: absolute;
+  top: 50%;
+  content: '';
+}
+
+.marker-underline::before {
+  right: 0;
+  left: 0;
+  border-top: 1px solid currentColor;
+}
+
+.marker-underline::after {
+  bottom: 0;
+  left: 50%;
+  border-left: 1px solid currentColor;
+}
+
+.marker-stem {
+  margin-left: calc(var(--marker-width) / 2);
+  border-left: 1px solid currentColor;
+}
+
+.marker-connector {
+  margin-left: calc(var(--marker-width) / 2 - 0.5ch);
+}
+</style>

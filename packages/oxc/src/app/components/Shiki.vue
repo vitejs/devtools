@@ -41,13 +41,15 @@ function getLang(ext: string) {
   }
 }
 
-const code = createShiki.codeToHtml(props.code, {
-  lang: getLang(props.ext),
-  themes: {
-    light: 'vitesse-light',
-    dark: 'vitesse-dark',
-  },
-})
+const code = computed(() =>
+  createShiki.codeToHtml(props.code, {
+    lang: getLang(props.ext),
+    themes: {
+      light: 'vitesse-light',
+      dark: 'vitesse-dark',
+    },
+  }),
+)
 </script>
 
 <template>
