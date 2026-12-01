@@ -44,14 +44,16 @@ async function openSource() {
   current.opening = true
   current.error = undefined
   try {
-    await rpc.value.call('vite-task:open-task-source', id, source.kind, task.command)
+    const diagnostic = await rpc.value.call('vite-task:open-task-source', id, source.kind, task.command, { returnDiagnostic: true })
+    if (diagnostic)
+      current.error = `${diagnostic.message} ${diagnostic.fix}`
   }
   catch (error) {
     current.error = error instanceof Error ? error.message : String(error)
-    if (current === state.value)
-      await refreshSource(current, id, task)
   }
   finally {
+    if (current.error && current === state.value)
+      await refreshSource(current, id, task)
     current.opening = false
   }
 }

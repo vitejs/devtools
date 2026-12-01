@@ -18,7 +18,10 @@ A developer selects a script, removes it from the package manifest, then clicks 
 
 ## Fix
 
-Check the package manifest and configuration, refresh the task list, and select the task again. Use a host with a local editor action.
+- If Vite Task cannot read the package manifest, check that `package.json` is readable and contains valid JSON, then refresh the task list.
+- For a script that changed, check that the `scripts` section still contains the selected key. Refresh the task list.
+- For a configuration task, check that the selected package contains one readable standard Vite configuration file, then refresh the task list.
+- If the host cannot open a local editor, use a host with a local editor action.
 
 ## Source
 

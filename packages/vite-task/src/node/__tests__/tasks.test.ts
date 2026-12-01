@@ -86,8 +86,9 @@ it('opens the exact script key in its package and rechecks its current location'
   writeFileSync(path, manifest)
   writeFileSync(join(workspaceRoot, 'package.json'), '{"scripts":{"lint":"lint"}}')
   const { ctx, editor, getSource } = await createTaskHost(workspaceRoot)
-  expect(await getSource('packages/lib#lint')).toEqual({ kind: 'script', canOpen: false })
-  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', 'packages/lib#lint', 'script', 'lint')).rejects.toMatchObject({ name: 'VTKDT0006' })
+  const withoutEditor = await getSource('packages/lib#lint')
+  expect(withoutEditor).toEqual({ kind: 'script', canOpen: false })
+  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', 'packages/lib#lint', 'script', 'lint')).rejects.toMatchObject({ name: 'VTKDT0006', fix: expect.stringContaining('editor') })
   ctx.rpc.register(editor)
   expect(await getSource('packages/lib#lint')).toEqual({ kind: 'script', canOpen: true })
 
@@ -99,7 +100,9 @@ it('opens the exact script key in its package and rechecks its current location'
   expect(await getSource('packages/lib#lint')).toEqual({ kind: 'script', canOpen: false })
   writeFileSync(path, '{"scripts":{}}')
   expect(await getSource('packages/lib#lint')).toEqual({ kind: 'script', canOpen: false })
-  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', 'packages/lib#lint', 'script', 'lint')).rejects.toMatchObject({ name: 'VTKDT0006' })
+  const removed = await ctx.rpc.invokeLocal('vite-task:open-task-source', 'packages/lib#lint', 'script', 'lint', { returnDiagnostic: true })
+  expect(removed).toMatchObject({ name: 'VTKDT0006', fix: expect.stringContaining('package.json') })
+  await expect(ctx.rpc.invokeLocal('vite-task:open-task-source', 'packages/lib#lint', 'script', 'lint')).rejects.toMatchObject(removed!)
   expect(editor.handler).toHaveBeenCalledTimes(1)
 })
 
@@ -284,9 +287,25 @@ it('opens the only config in the selected package without evaluating it', async 
   expect(editor.handler).toHaveBeenCalledExactlyOnceWith(config)
 
   writeFileSync(join(dir, 'vite.config.js'), '')
-  await expect(open()).rejects.toMatchObject({ name: 'VTKDT0006' })
+  const ambiguous = await ctx.rpc.invokeLocal('vite-task:open-task-source', task, 'config', 'lint', { returnDiagnostic: true })
+  expect(ambiguous).toMatchObject({ name: 'VTKDT0006', fix: expect.stringContaining('configuration files') })
+  await expect(open()).rejects.toMatchObject(ambiguous!)
   expect(await source()).toEqual({ kind: 'config', canOpen: false })
   expect(editor.handler).toHaveBeenCalledTimes(1)
+})
+
+it.each(['script', 'config'] as const)('identifies an unreadable manifest when opening a %s task', async (kind) => {
+  const path = join(workspaceRoot, 'package.json')
+  writeFileSync(path, JSON.stringify({ scripts: kind === 'script' ? { build: 'build' } : {} }))
+  writeFileSync(join(workspaceRoot, 'vite.config.ts'), '')
+  const { ctx, editor, getSource } = await createTaskHost(workspaceRoot)
+  ctx.rpc.register(editor)
+  expect(await getSource('build')).toEqual({ kind, canOpen: true })
+
+  writeFileSync(path, '{invalid')
+  const result = await ctx.rpc.invokeLocal('vite-task:open-task-source', 'build', kind, 'build', { returnDiagnostic: true })
+  expect(result).toMatchObject({ name: 'VTKDT0006', message: expect.stringContaining('package.json'), fix: expect.stringContaining('valid JSON') })
+  expect(editor.handler).not.toHaveBeenCalled()
 })
 
 it('keeps an older view bound to the script it displayed after another graph refresh', async () => {

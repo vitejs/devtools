@@ -175,9 +175,9 @@ export async function findTaskSource(
   packageDir: string,
   task: GraphTask,
   expected: 'script' | 'config',
+  manifest: Manifest,
 ): Promise<string | undefined> {
-  const manifest = await readTaskManifest(workspaceRoot, packageDir)
-  if (!manifest || sourceKind(task, manifest) !== expected)
+  if (sourceKind(task, manifest) !== expected)
     return
   if (expected === 'script') {
     const key = manifest.scripts.get(task.name)!.children![0]!

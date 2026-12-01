@@ -26,7 +26,7 @@ export const diagnostics = /* #__PURE__ */ defineDiagnostics({
     },
     VTKDT0006: {
       why: (p: { reason: string }) => `Cannot open the task source. ${p.reason}`,
-      fix: 'Check the package files and refresh the task list.',
+      fix: (p: { fix: string }) => p.fix,
     },
   },
 })
