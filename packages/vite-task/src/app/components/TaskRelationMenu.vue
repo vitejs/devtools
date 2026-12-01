@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import FlowmapNode from '@vitejs/devtools-ui/components/Flowmap/FlowmapNode.vue'
+import { onKeyDown } from '@vueuse/core'
 import { Dropdown as VDropdown } from 'floating-vue'
-import { inject } from 'vue'
+import { inject, ref, useTemplateRef } from 'vue'
 import { isTaskInGraphKey } from '../utils/task-plan'
 import TaskId from './TaskId.vue'
 
@@ -10,13 +11,26 @@ defineEmits<{ select: [id: string] }>()
 const isTaskInGraph = inject(isTaskInGraphKey)
 if (!isTaskInGraph)
   throw new Error('Task navigation requires the vite-task graph provider.')
+const shown = ref(false)
+const trigger = useTemplateRef('trigger')
+
+// The dropdown can stay open while Tab moves elsewhere in the dialog.
+onKeyDown('Escape', (event) => {
+  if (!shown.value || !event.isTrusted || event.repeat)
+    return
+  event.stopPropagation()
+  event.preventDefault()
+  shown.value = false
+  trigger.value?.focus()
+}, { target: () => trigger.value?.ownerDocument })
 </script>
 
 <template>
-  <VDropdown placement="bottom-start">
+  <!-- @vue-expect-error floating-vue 5.4 types the supported container selector as Date. -->
+  <VDropdown v-model:shown="shown" container="#task-detail-dialog" placement="bottom-start">
     <FlowmapNode class-node-outer="border-dashed">
       <template #inner>
-        <button class="flex items-center gap1 text-sm px3 py1" :class="direction === 'dependencies' ? 'text-orange' : 'text-blue'">
+        <button ref="trigger" :aria-expanded="shown" class="flex items-center gap1 text-sm px3 py1" :class="direction === 'dependencies' ? 'text-orange' : 'text-blue'">
           <i class="rotate-270" :class="direction === 'dependencies' ? 'i-ph-arrows-split-duotone' : 'i-ph-arrows-merge-duotone'" />
           {{ ids.length }} {{ ids.length !== 1 ? direction : direction === 'dependencies' ? 'dependency' : 'dependent' }}
         </button>

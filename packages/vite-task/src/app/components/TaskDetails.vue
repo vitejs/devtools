@@ -4,7 +4,7 @@ import ActionButton from '@vitejs/devtools-ui/components/Action/ActionButton.vue
 import DisplayCloseButton from '@vitejs/devtools-ui/components/Display/DisplayCloseButton.vue'
 import DisplayDuration from '@vitejs/devtools-ui/components/Display/DisplayDuration.vue'
 import VisualLoading from '@vitejs/devtools-ui/components/Visual/VisualLoading.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { planRows } from '../utils/task-plan'
 import TaskDependencies from './TaskDependencies.vue'
 import TaskFlow from './TaskFlow.vue'
@@ -18,6 +18,9 @@ export interface TaskRunError {
 
 const props = defineProps<{ dependencies: string[], dependents: string[], selected: string, plan?: RunPlan, planLoading: boolean, planError: string, taskRunAvailable: boolean, running: boolean, runError?: TaskRunError }>()
 defineEmits<{ close: [], run: [], retry: [], select: [id: string] }>()
+const title = useTemplateRef('title')
+watch(() => props.selected, () => title.value?.focus(), { flush: 'post' })
+
 const views = [
   { name: 'Task Flow', icon: 'i-ph-git-branch-duotone rotate-180' },
   { name: 'Commands', icon: 'i-ph-terminal-window-duotone' },
@@ -38,7 +41,7 @@ const metrics = computed(() => [
     <DisplayCloseButton class="absolute top-1.5 right-2 z-panel-content bg-glass" @click="$emit('close')" />
     <header class="self-start min-w-0 max-w-[calc(100%_-_3.5rem)] m2 mb0 p2 bg-glass border border-base rounded-lg flex flex-col gap2">
       <div class="task-title flex items-center justify-between gap2">
-        <h2 class="min-w-0 flex items-center gap2 px2 pt1 m0 text-sm font-mono">
+        <h2 id="task-detail-title" ref="title" tabindex="-1" class="min-w-0 flex items-center gap2 px2 pt1 m0 text-sm font-mono">
           <span class="i-ph-terminal-window-duotone shrink-0" />
           <TaskId :id="selected" class="truncate" />
         </h2>

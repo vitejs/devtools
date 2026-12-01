@@ -47,6 +47,7 @@
     "@vueuse/core": "catalog:frontend",
     "@vueuse/nuxt": "catalog:build",
     "floating-vue": "catalog:frontend",
+    "focus-trap": "catalog:frontend",
     "nuxt": "catalog:build",
     "splitpanes": "catalog:frontend",
     "tsdown": "catalog:build",

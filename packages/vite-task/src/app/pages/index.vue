@@ -7,7 +7,8 @@ import DataSearchPanel from '@vitejs/devtools-ui/components/Data/DataSearchPanel
 import DisplayIconButton from '@vitejs/devtools-ui/components/Display/DisplayIconButton.vue'
 import VisualLoading from '@vitejs/devtools-ui/components/Visual/VisualLoading.vue'
 import { onKeyDown } from '@vueuse/core'
-import { computed, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { createFocusTrap } from 'focus-trap'
+import { computed, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from '#app/composables/router'
 import { MIN_VITE_PLUS_VERSION } from '../../shared/version'
 import TaskDetails from '../components/TaskDetails.vue'
@@ -206,6 +207,35 @@ async function runTask(task: string) {
   }
 }
 
+const overlay = useTemplateRef('overlay')
+const toolbar = useTemplateRef('toolbar')
+let opener: HTMLButtonElement | undefined
+
+watch(overlay, (element, previous, onCleanup) => {
+  if (element) {
+    const trap = createFocusTrap(element, {
+      initialFocus: '#task-detail-title',
+      fallbackFocus: '#task-detail-title',
+      delayInitialFocus: false,
+      escapeDeactivates: false,
+      returnFocusOnDeactivate: false,
+    })
+    trap.activate()
+    onCleanup(() => trap.deactivate())
+  }
+  else if (previous) {
+    opener?.focus()
+    if (!opener || document.activeElement !== opener)
+      toolbar.value?.querySelector('input')?.focus()
+    opener = undefined
+  }
+}, { flush: 'post' })
+
+function openTask(id: string, button: HTMLButtonElement) {
+  opener = button
+  selectTask(id)
+}
+
 function selectTask(id: string) {
   router.replace({ query: { ...route.query, task: id } })
 }
@@ -245,7 +275,7 @@ onMounted(refresh)
     <span class="op65">To use Vite Task DevTools, update Vite+ to v{{ MIN_VITE_PLUS_VERSION }} or later.</span>
   </div>
   <div v-else class="text-sm relative" :class="view === 'graph' ? 'h-full flex flex-col max-h-screen of-hidden' : ''">
-    <div class="z-panel-nav p4" :class="view === 'list' ? 'sticky left-4 right-4 top-4' : 'shrink-0'">
+    <div ref="toolbar" class="z-panel-nav p4" :class="view === 'list' ? 'sticky left-4 right-4 top-4' : 'shrink-0'">
       <DataSearchPanel v-model="filters" :rules="[]">
         <template #search-end>
           <div class="h10 mr2 flex items-center gap2">
@@ -280,7 +310,7 @@ onMounted(refresh)
           <span class="op40 text-xs font-mono">{{ group.tasks.length }}</span>
         </summary>
         <div class="flex flex-col gap2 pl4 pt2">
-          <button v-for="[id, task] in group.tasks" :key="id" class="hover:bg-active flex items-center gap2 px2 py1 w-full border border-base rounded text-left" :class="selected === id ? 'bg-active' : ''" :title="id" :aria-pressed="selected === id" :disabled="graphLoading" @click="selectTask(id)">
+          <button v-for="[id, task] in group.tasks" :key="id" class="hover:bg-active flex items-center gap2 px2 py1 w-full border border-base rounded text-left" :class="selected === id ? 'bg-active' : ''" :title="id" :aria-pressed="selected === id" :disabled="graphLoading" @click="openTask(id, $event.currentTarget as HTMLButtonElement)">
             <span class="i-ph-terminal-window-duotone op-fade shrink-0" />
             <span class="font-mono truncate">{{ task.name }}</span>
             <span v-if="task.dependsOn?.length" v-tooltip="`Depends on ${task.dependsOn.length} ${task.dependsOn.length === 1 ? 'task' : 'tasks'}`" class="ml-auto text-xs op-fade flex items-center gap1"><span class="i-ph-graph-duotone" />{{ task.dependsOn.length }}</span>
@@ -292,12 +322,12 @@ onMounted(refresh)
       </div>
     </section>
     <div v-else-if="visibleGraph" class="flex-1 min-h-0">
-      <TaskGraphView :graph="visibleGraph" :matched="matchedIds" :selected="selected" :disabled="graphLoading" @select="selectTask" />
+      <TaskGraphView :graph="visibleGraph" :matched="matchedIds" :selected="selected" :disabled="graphLoading" @select="openTask" />
     </div>
     <div v-if="graph" class="fixed bottom-4 py-1 px-2 bg-glass left-1/2 translate-x--1/2 border border-base rounded-full text-center text-xs">
       <span class="op50">{{ view === 'graph' ? Object.keys(visibleGraph?.tasks || {}).length : matchedTasks.length }} of {{ taskEntries.length }}<template v-if="view === 'graph' && intermediateTaskCount"> · {{ intermediateTaskCount }} bridges</template></span>
     </div>
-    <div v-if="selected && graph" class="fixed inset-0 backdrop-blur-8 backdrop-brightness-95 z-panel-content" @click.self="closeTask">
+    <div v-if="selected && graph" id="task-detail-dialog" ref="overlay" role="dialog" aria-modal="true" aria-labelledby="task-detail-title" class="fixed inset-0 backdrop-blur-8 backdrop-brightness-95 z-panel-content" @click.self="closeTask">
       <div class="fixed right-0 bottom-0 top-3 left-3 sm:top-20 sm:left-20 z-panel-content bg-glass border-l border-t border-base rounded-tl-xl">
         <TaskDetails :task-run-available="taskRunAvailable" :running="runningTasks.has(selected)" :run-error="runErrors.get(selected)" :dependencies="graph.tasks[selected]?.dependsOn ?? []" :dependents="dependentsByTask.get(selected) ?? []" :selected="selected" :plan="plan" :plan-loading="planLoading" :plan-error="planError" @run="runTask(selected)" @select="selectTask" @close="closeTask" @retry="loadPlan(selected)" />
       </div>

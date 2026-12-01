@@ -13,7 +13,7 @@ const props = defineProps<{
   selected: string
   disabled?: boolean
 }>()
-defineEmits<{ select: [id: string] }>()
+defineEmits<{ select: [id: string, button: HTMLButtonElement] }>()
 
 const taskNodes = computed(() => Object.entries(props.graph.tasks).map(([id, task]) => ({
   id,
@@ -114,7 +114,7 @@ createModuleGraph<TaskNode, TaskDependency>({
         class="w-full min-w-0 flex items-center gap1 text-sm text-left font-mono"
         :class="{ 'color-active': selected === node.data.module.id, 'op-fade': !matched.has(node.data.module.id) }"
         :title="node.data.module.id" :disabled="disabled" :aria-pressed="selected === node.data.module.id"
-        @click="$emit('select', node.data.module.id)"
+        @click="$emit('select', node.data.module.id, $event.currentTarget as HTMLButtonElement)"
       >
         <span class="min-w-0 truncate" :style="{ color: getPluginColor(node.data.module.package) }"><DisplayHighlightedPath :path="node.data.module.package === '.' ? 'root' : node.data.module.package" /></span>
         <span class="op-fade">/</span>
