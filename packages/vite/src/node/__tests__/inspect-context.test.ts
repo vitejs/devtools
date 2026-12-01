@@ -612,6 +612,19 @@ describe('vite inspect context', () => {
     expect(await envCtx.getModulesList()).toHaveLength(5)
   })
 
+  it('rejects flush when opening the archives fails with another batch queued', async () => {
+    const error = new Error('Cannot open the inspect archives')
+    const ctx = ViteInspectContext.create({
+      filename: () => { throw error },
+      maxBatchItems: 1,
+    })
+    for (const id of ['/a.ts', '/b.ts'])
+      ctx.store.recordLoad('client', id, id, { name: 'plugin-a', start: 0, end: 1 })
+
+    await expect(ctx.store.flush()).rejects.toBe(error)
+    await expect(ctx.close()).rejects.toBe(error)
+  })
+
   it('does not delay concurrent plugin hooks while writes are queued', async () => {
     const { ctx, env, envCtx, vite } = await createFixture({
       store: {

@@ -347,6 +347,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
       this.startPump()
       if (this.pumpPromise)
         await this.pumpPromise
+      this.throwWriteError()
     }
     await this.archives?.pluginCalls.flush()
     this.throwWriteError()
