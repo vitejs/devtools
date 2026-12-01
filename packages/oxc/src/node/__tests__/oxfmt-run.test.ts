@@ -207,6 +207,10 @@ describe('oxfmtRun', () => {
         name: 'OXDT0007',
         message: expect.stringContaining(reason),
       })
+      await expect(handler({ write, returnError: true })).resolves.toEqual({
+        exitCode: result.exitCode,
+        error: `Failed to run Oxfmt: ${reason}`,
+      })
       await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
     },
   )
@@ -220,6 +224,21 @@ describe('oxfmtRun', () => {
       name: 'OXDT0007',
       message: expect.stringContaining('spawn oxfmt ENOENT'),
     })
+    await expect(handler({ write: false, returnError: true })).resolves.toMatchObject({
+      error: 'Failed to run Oxfmt: spawn oxfmt ENOENT',
+    })
     await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+  })
+
+  it('rejects a history save failure after a successful write', async () => {
+    const cwd = await createFixture()
+    await writeFile(join(cwd, '.devtools-oxc'), 'This file blocks the history directory.')
+    vi.mocked(x).mockResolvedValue({ exitCode: 0, stdout: clean, stderr: '' })
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+
+    await expect(handler({ write: true, returnError: true })).rejects.toMatchObject({
+      name: 'OXDT0007',
+      cause: expect.any(Error),
+    })
   })
 })

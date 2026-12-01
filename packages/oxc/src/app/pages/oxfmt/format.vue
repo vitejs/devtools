@@ -91,6 +91,8 @@ function toggleGroup(group: { key: string }, open: boolean) {
       </div>
     </div>
 
+    <RunOxfmtDialog v-model:open="runFormatOpen" @complete="handleFormatComplete" />
+
     <template v-if="formatResultGroups.length">
       <details
         v-for="group of formatResultGroups"
@@ -232,7 +234,6 @@ function toggleGroup(group: { key: string }, open: boolean) {
       </template>
     </VisualEmptyState>
 
-    <RunOxfmtDialog v-model:open="runFormatOpen" @complete="handleFormatComplete" />
     <OverlayModal v-model:open="deleteOpen">
       <template #title> Delete format result </template>
       <div class="flex flex-col gap-4 min-w-80">

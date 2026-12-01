@@ -118,37 +118,48 @@ export const oxfmtFormatPreview = defineOxcRpc({
   }),
 })
 
+function toOxfmtRunDiagnostic(error: unknown) {
+  if (error instanceof Diagnostic) return error
+  return diagnostics.OXDT0007({
+    reason: error instanceof Error ? error.message : String(error),
+    cause: error,
+  })
+}
+
 export const oxfmtRun = defineOxcRpc({
   name: 'devtools-oxc:run-format',
   type: 'action',
   jsonSerializable: true,
   setup: context => ({
-    handler: async ({ write }: { write: boolean }) => {
+    handler: async ({ write, returnError }: { write: boolean; returnError?: boolean }) => {
+      let exitCode: number | undefined
+      let log: OxfmtFormatLog
       try {
         const command = getOxfmtFormatCommand(write, isVitePlusInstalled(context.cwd))
         const result = await x(command.command, command.args, {
           nodeOptions: { cwd: context.cwd, env: { FORCE_COLOR: '0', NO_COLOR: '1' } },
         })
-        const log = parseOxfmtFormatOutput(
-          result.stdout,
-          write ? 'write' : 'check',
-          result.exitCode,
-        )
-        const reason = getOxfmtRunError(result.stderr, result.exitCode, log.status)
+        exitCode = result.exitCode
+        log = parseOxfmtFormatOutput(result.stdout, write ? 'write' : 'check', exitCode)
+        const reason = getOxfmtRunError(result.stderr, exitCode, log.status)
         if (reason) {
           throw diagnostics.OXDT0007({
             reason,
           })
         }
-        await saveOxfmtFormatResult(context.cwd, log)
-        return { exitCode: result.exitCode }
       } catch (error) {
-        if (error instanceof Diagnostic) throw error
-        throw diagnostics.OXDT0007({
-          reason: error instanceof Error ? error.message : String(error),
-          cause: error,
-        })
+        const diagnostic = toOxfmtRunDiagnostic(error)
+        // The inspector displays command failures alongside the run that produced them.
+        if (returnError) return { exitCode, error: diagnostic.message }
+        throw diagnostic
       }
+
+      try {
+        await saveOxfmtFormatResult(context.cwd, log)
+      } catch (error) {
+        throw toOxfmtRunDiagnostic(error)
+      }
+      return { exitCode }
     },
   }),
 })
