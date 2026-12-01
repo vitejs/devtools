@@ -21,63 +21,11 @@ import {
 
 export function DevToolsViteInspect(): PluginWithDevTools {
   let inspectContext: ViteInspectContext | undefined
-  let inspectContextPromise: Promise<ViteInspectContext> | undefined
-  let closingInspectContext: Promise<void> | undefined
-  let inspectStorageDir: string | undefined
   let inspectModuleUpdatedState: ViteInspectModuleUpdatedSharedState | undefined
 
   function notifyInspectModuleUpdated(ids: string[] | null = null) {
     if (inspectModuleUpdatedState)
       notifyViteInspectModuleUpdated(inspectModuleUpdatedState, ids)
-  }
-
-  async function createInspectContext(config: ResolvedConfig): Promise<ViteInspectContext> {
-    const cacheDir = config.cacheDir || join(config.root, 'node_modules/.vite')
-    const storageDir = join(cacheDir, 'devtools', 'inspect')
-    inspectStorageDir = storageDir
-    removeInspectStorage()
-
-    try {
-      const ctx = await ViteInspectContext.create({
-        filename: join(storageDir, 'payloads.bin'),
-      })
-      inspectContext = ctx
-      return ctx
-    }
-    catch (error) {
-      removeInspectStorage()
-      throw error
-    }
-  }
-
-  function ensureInspectContext(config: ResolvedConfig): Promise<ViteInspectContext | undefined> {
-    if (config.command !== 'serve')
-      return Promise.resolve(undefined)
-
-    inspectContextPromise ??= createInspectContext(config)
-    return inspectContextPromise
-  }
-
-  async function closeInspectContext(): Promise<void> {
-    const ctx = inspectContext ?? await inspectContextPromise
-    if (!ctx)
-      return
-
-    closingInspectContext ??= (async () => {
-      await ctx.close()
-    })()
-    await closingInspectContext
-  }
-
-  function removeInspectStorage(): void {
-    if (inspectStorageDir)
-      rmSync(inspectStorageDir, { recursive: true, force: true })
-  }
-
-  async function resolveInspectContext(): Promise<ViteInspectContext | undefined> {
-    if (inspectContext)
-      return inspectContext
-    return inspectContextPromise
   }
 
   return {
@@ -91,10 +39,8 @@ export function DevToolsViteInspect(): PluginWithDevTools {
         for (const fn of viteRpcFunctions)
           ctx.rpc.register(fn as any)
 
-        const currentInspectContext = await resolveInspectContext()
-
-        if (currentInspectContext) {
-          setViteInspectContext(ctx, currentInspectContext)
+        if (inspectContext) {
+          setViteInspectContext(ctx, inspectContext)
           for (const fn of inspectRpcFunctions)
             ctx.rpc.register(fn as any)
 
@@ -115,10 +61,18 @@ export function DevToolsViteInspect(): PluginWithDevTools {
       },
     },
 
-    async configResolved(config) {
-      const ctx = await ensureInspectContext(config)
-      if (!ctx)
+    configResolved(config) {
+      if (config.command !== 'serve')
         return
+
+      const cacheDir = config.cacheDir || join(config.root, 'node_modules/.vite')
+      const storageDir = join(cacheDir, 'devtools', 'inspect')
+      const ctx = inspectContext ??= ViteInspectContext.create({
+        filename: () => {
+          rmSync(storageDir, { recursive: true, force: true })
+          return join(storageDir, 'payloads.bin')
+        },
+      })
 
       const vite = ctx.getViteContext(config)
       vite.registerEnvironmentNames(Object.keys(config.environments))
@@ -165,7 +119,7 @@ export function DevToolsViteInspect(): PluginWithDevTools {
           await closeServer()
         }
         finally {
-          await closeInspectContext()
+          await ctx.close()
         }
       }
 

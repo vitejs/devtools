@@ -69,8 +69,12 @@ export type {
   ViteInspectTransformListItem,
 } from './types'
 
-export async function createViteInspectStore(options: ViteInspectStoreOptions = {}): Promise<ViteInspectStore> {
-  const filename = options.filename === ':memory:' ? undefined : options.filename
+interface InspectArchives {
+  payloads: InspectPayloadStore
+  pluginCalls: InspectPluginCallStore
+}
+
+async function openArchives(filename?: string): Promise<InspectArchives> {
   if (filename)
     mkdirSync(dirname(filename), { recursive: true })
 
@@ -80,7 +84,7 @@ export async function createViteInspectStore(options: ViteInspectStoreOptions = 
     const pluginCalls = await createInspectPluginCallStore(
       filename ? join(dirname(filename), 'plugin-calls.bin') : undefined,
     )
-    return new PayloadViteInspectStore(payloads, pluginCalls, options)
+    return { payloads, pluginCalls }
   }
   catch (error) {
     await payloads?.close().catch(() => {})
@@ -89,11 +93,14 @@ export async function createViteInspectStore(options: ViteInspectStoreOptions = 
   }
 }
 
+export function createViteInspectStore(options: ViteInspectStoreOptions = {}): ViteInspectStore {
+  return new PayloadViteInspectStore(options)
+}
+
 class PayloadViteInspectStore implements ViteInspectStore {
   private readonly maxBatchItems: number
   private readonly maxBatchBytes: number
-  private readonly payloads: InspectPayloadStore
-  private readonly pluginCalls: InspectPluginCallStore
+  private archives?: InspectArchives
   private readonly scopes = new Map<string, ScopeData>()
 
   private queue: Array<PendingWrite | undefined> = []
@@ -116,13 +123,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
   private activeReaders = 0
   private readerWaiters: Array<() => void> = []
 
-  constructor(
-    payloads: InspectPayloadStore,
-    pluginCalls: InspectPluginCallStore,
-    options: ViteInspectStoreOptions,
-  ) {
-    this.payloads = payloads
-    this.pluginCalls = pluginCalls
+  constructor(private readonly options: ViteInspectStoreOptions) {
     this.maxBatchItems = positiveInteger(options.maxBatchItems, DEFAULT_MAX_BATCH_ITEMS)
     this.maxBatchBytes = positiveInteger(options.maxBatchBytes, DEFAULT_MAX_BATCH_BYTES)
   }
@@ -279,7 +280,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
   }
 
   async getPluginCalls(scope: string, pluginId: number): Promise<ViteInspectPluginCallInfo[]> {
-    return this.readSnapshot(() => this.pluginCalls.read(scope, pluginId))
+    return this.readSnapshot(() => this.archives?.pluginCalls.read(scope, pluginId) ?? Promise.resolve([]))
   }
 
   async getFirstResolveResult(scope: string, sourceId: string): Promise<string | undefined> {
@@ -346,8 +347,9 @@ class PayloadViteInspectStore implements ViteInspectStore {
       this.startPump()
       if (this.pumpPromise)
         await this.pumpPromise
+      this.throwWriteError()
     }
-    await this.pluginCalls.flush()
+    await this.archives?.pluginCalls.flush()
     this.throwWriteError()
   }
 
@@ -468,6 +470,12 @@ class PayloadViteInspectStore implements ViteInspectStore {
   private async writeDataBatch(
     writes: Array<Exclude<QueuedWrite, { operation: 'invalidate' | 'clearScope' | 'clearPendingLoadMetrics' }>>,
   ): Promise<void> {
+    // The write queue has a single consumer. Config-only callers never open the archives.
+    if (!this.archives) {
+      const filename = typeof this.options.filename === 'function' ? this.options.filename() : this.options.filename
+      this.archives = await openArchives(filename === ':memory:' ? undefined : filename)
+    }
+    const { payloads, pluginCalls } = this.archives
     const values: Array<string | null | undefined> = []
     const prepared: PreparedWrite[] = []
     const pluginCallWrites: InspectPluginCallWrite[] = []
@@ -536,8 +544,8 @@ class PayloadViteInspectStore implements ViteInspectStore {
     }
 
     const [ranges] = await Promise.all([
-      values.length > 0 ? this.payloads.write(values) : Promise.resolve([]),
-      this.pluginCalls.write(pluginCallWrites),
+      values.length > 0 ? payloads.write(values) : Promise.resolve([]),
+      pluginCalls.write(pluginCallWrites),
     ])
     for (const item of prepared)
       this.applyPreparedWrite(item, ranges)
@@ -601,7 +609,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
     // Replace the previous snapshot even when it contains a load error result.
     if (!transforms || (write.transformRequest && transforms.transformRequest !== write.transformRequest)) {
       if (transforms)
-        this.payloads.reclaim(collectPayloadRanges(transforms.items))
+        this.archives?.payloads.reclaim(collectPayloadRanges(transforms.items))
       transforms = {
         transformRequest: write.transformRequest,
         publicModuleId: write.publicModuleId,
@@ -635,7 +643,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
     this.commitDeclinedLoadMetrics(data, write.publicModuleId, write.transformRequest)
     const existing = data.transforms.get(write.moduleId)
     if (existing)
-      this.payloads.reclaim(collectPayloadRanges(existing.items))
+      this.archives?.payloads.reclaim(collectPayloadRanges(existing.items))
     setTransforms(data, write.moduleId, {
       transformRequest: write.transformRequest,
       publicModuleId: write.publicModuleId,
@@ -660,7 +668,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
   private invalidateNow(scope: string, moduleId: string, publicModuleId: string): void {
     const data = this.scopes.get(scope)
     if (!data) {
-      this.pluginCalls.invalidate(scope, new Set([publicModuleId]))
+      this.archives?.pluginCalls.invalidate(scope, new Set([publicModuleId]))
       return
     }
 
@@ -714,7 +722,7 @@ class PayloadViteInspectStore implements ViteInspectStore {
       reclaimed.push(...collectPayloadRanges(transforms.items))
       deleteTransforms(data, id)
     }
-    this.payloads.reclaim(reclaimed)
+    this.archives?.payloads.reclaim(reclaimed)
 
     deleteResolveIds(data, linkedResolveIds)
 
@@ -727,25 +735,25 @@ class PayloadViteInspectStore implements ViteInspectStore {
       }
     }
 
-    this.pluginCalls.invalidate(scope, invalidPublicIds)
+    this.archives?.pluginCalls.invalidate(scope, invalidPublicIds)
   }
 
   private clearScopeNow(scope: string): void {
     const data = this.scopes.get(scope)
     if (!data) {
-      this.pluginCalls.clearScope(scope)
+      this.archives?.pluginCalls.clearScope(scope)
       return
     }
     const ranges: ViteInspectPayloadRange[] = []
     for (const transforms of data.transforms.values())
       ranges.push(...collectPayloadRanges(transforms.items))
-    this.payloads.reclaim(ranges)
-    this.pluginCalls.clearScope(scope)
+    this.archives?.payloads.reclaim(ranges)
+    this.archives?.pluginCalls.clearScope(scope)
     this.scopes.delete(scope)
   }
 
   private async restoreTransformInfo(info: StoredViteInspectTransformInfo): Promise<ViteInspectTransformInfo> {
-    const result = info.result ? await this.payloads.read(info.result) : undefined
+    const result = info.result ? await this.archives!.payloads.read(info.result) : undefined
     return {
       name: info.name,
       plugin_id: info.pluginId,
@@ -812,14 +820,14 @@ class PayloadViteInspectStore implements ViteInspectStore {
       this.scheduledPump = undefined
     }
     try {
-      await this.payloads.close()
+      await this.archives?.payloads.close()
     }
     catch (error) {
       thrownError ??= error
       reportStorageError('closing the payload archive', error)
     }
     try {
-      await this.pluginCalls.close()
+      await this.archives?.pluginCalls.close()
     }
     catch (error) {
       thrownError ??= error

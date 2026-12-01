@@ -6,7 +6,7 @@ import type {
 } from '../types'
 
 export interface ViteInspectStoreOptions {
-  filename?: string
+  filename?: string | (() => string)
   maxBatchItems?: number
   maxBatchBytes?: number
 }
