@@ -60,8 +60,8 @@ export class ViteInspectContext {
   readonly configToInstances = new Map<ResolvedConfig, ViteInspectViteContext>()
   readonly idToInstances = new Map<string, ViteInspectViteContext>()
 
-  static async create(options: ViteInspectStoreOptions = {}): Promise<ViteInspectContext> {
-    return new ViteInspectContext(await createViteInspectStore(options))
+  static create(options: ViteInspectStoreOptions = {}): ViteInspectContext {
+    return new ViteInspectContext(createViteInspectStore(options))
   }
 
   constructor(readonly store: ViteInspectStore) {}
