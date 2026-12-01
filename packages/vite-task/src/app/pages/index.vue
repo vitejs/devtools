@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { RunPlan, TaskGraph } from '../../shared/types'
+import type { TaskRunError } from '../components/TaskDetails.vue'
 import type { TaskNameSelection } from '../utils/task-name-selection'
+import { DEVTOOLS_TERMINALS_DOCK_ID } from '@vitejs/devtools-kit/constants'
 import DataSearchPanel from '@vitejs/devtools-ui/components/Data/DataSearchPanel.vue'
 import DisplayIconButton from '@vitejs/devtools-ui/components/Display/DisplayIconButton.vue'
 import VisualLoading from '@vitejs/devtools-ui/components/Visual/VisualLoading.vue'
@@ -175,6 +177,35 @@ async function refresh() {
   }
 }
 
+const taskRunAvailable = computed(() => rpc.value.connectionMeta.backend !== 'static' && rpc.value.connectionMeta.configs?.viteTask?.runTask === true)
+const runningTasks = ref(new Set<string>())
+const runErrors = ref(new Map<string, TaskRunError>())
+
+async function runTask(task: string) {
+  if (!taskRunAvailable.value || runningTasks.value.has(task))
+    return
+
+  runningTasks.value.add(task)
+  runErrors.value.delete(task)
+  try {
+    const { sessionId } = await rpc.value.call('vite-task:run-task', { task })
+    void rpc.value.call('hub:docks:activate', { dockId: DEVTOOLS_TERMINALS_DOCK_ID, params: { sessionId } }).catch(() => {})
+    const { exitCode, output, reason } = await rpc.value.call('vite-task:wait-task-run', { sessionId })
+    if (reason === 'session-not-found')
+      runErrors.value.set(task, { message: 'Run session is no longer available.' })
+    else if (reason !== 'stopped' && exitCode !== 0)
+      runErrors.value.set(task, { message: exitCode === null ? 'Task ended without an exit code.' : `Task exited with code ${exitCode}.`, output })
+  }
+  catch (error) {
+    runErrors.value.set(task, { message: error instanceof Error ? error.message : String(error) })
+  }
+  finally {
+    runningTasks.value.delete(task)
+    if (selected.value)
+      await loadPlan(selected.value)
+  }
+}
+
 function selectTask(id: string) {
   router.replace({ query: { ...route.query, task: id } })
 }
@@ -268,7 +299,7 @@ onMounted(refresh)
     </div>
     <div v-if="selected && graph" class="fixed inset-0 backdrop-blur-8 backdrop-brightness-95 z-panel-content" @click.self="closeTask">
       <div class="fixed right-0 bottom-0 top-3 left-3 sm:top-20 sm:left-20 z-panel-content bg-glass border-l border-t border-base rounded-tl-xl">
-        <TaskDetails :dependencies="graph.tasks[selected]?.dependsOn ?? []" :dependents="dependentsByTask.get(selected) ?? []" :selected="selected" :plan="plan" :plan-loading="planLoading" :plan-error="planError" @select="selectTask" @close="closeTask" @retry="loadPlan(selected)" />
+        <TaskDetails :task-run-available="taskRunAvailable" :running="runningTasks.has(selected)" :run-error="runErrors.get(selected)" :dependencies="graph.tasks[selected]?.dependsOn ?? []" :dependents="dependentsByTask.get(selected) ?? []" :selected="selected" :plan="plan" :plan-loading="planLoading" :plan-error="planError" @run="runTask(selected)" @select="selectTask" @close="closeTask" @retry="loadPlan(selected)" />
       </div>
     </div>
   </div>

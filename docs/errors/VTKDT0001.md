@@ -22,4 +22,4 @@ Install `vite-plus` 1.6.0 or newer in the workspace root.
 
 ## Source
 
-- [`packages/vite-task/src/node/tasks.ts`](https://github.com/vitejs/devtools/blob/main/packages/vite-task/src/node/tasks.ts) — `runJson()` throws this when the local executable is missing.
+- [`packages/vite-task/src/node/tasks.ts`](https://github.com/vitejs/devtools/blob/main/packages/vite-task/src/node/tasks.ts) — `resolveVpExecutable()` throws this when the local executable is missing; `runJson()` and the `vite-task:run-task` handler call it.

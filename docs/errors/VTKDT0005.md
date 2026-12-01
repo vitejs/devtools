@@ -22,4 +22,4 @@ Refresh the task graph and select a non-empty task name that does not start with
 
 ## Source
 
-- [`packages/vite-task/src/node/tasks.ts`](https://github.com/vitejs/devtools/blob/main/packages/vite-task/src/node/tasks.ts) — `loadRunPlan()` throws this when the task name is invalid or missing from the graph.
+- [`packages/vite-task/src/node/tasks.ts`](https://github.com/vitejs/devtools/blob/main/packages/vite-task/src/node/tasks.ts) — `resolveTaskSelector()` throws this when the task name is invalid or missing from the graph.
