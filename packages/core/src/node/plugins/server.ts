@@ -81,21 +81,8 @@ export function DevToolsServer(
       // mount stays reachable as before and a second one answers under `base`.
       viteDevServer.middlewares.use(handle)
       const prefix = base.replace(/\/+$/, '')
-      if (prefix) {
-        viteDevServer.middlewares.use((req, res, next) => {
-          const url = req.url
-          const stripped = stripBaseFromMount(url, prefix)
-          if (stripped === undefined) {
-            next()
-            return
-          }
-          req.url = stripped
-          handle(req, res, (error?: unknown) => {
-            req.url = url
-            next(error)
-          })
-        })
-      }
+      if (prefix)
+        viteDevServer.middlewares.use(prefix, handle)
     },
     async closeBundle() {
       await close?.()
