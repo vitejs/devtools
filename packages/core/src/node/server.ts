@@ -110,7 +110,7 @@ export async function createDevToolsHub(options: CreateDevToolsHubOptions): Prom
     // there and such scripts must ship a self-contained bundle URL instead.
     // `createDevToolsContext` already declares it ahead of the plugin setup
     // hooks; repeating it here covers a context assembled elsewhere.
-    ...(context.viteServer ? { clientModuleResolution: withViteBase(base, DEVTOOLS_CLIENT_MODULE_RESOLUTION) } : {}),
+    ...(context.viteServer ? { clientModuleResolution: withViteBase(context.viteConfig.base, DEVTOOLS_CLIENT_MODULE_RESOLUTION) } : {}),
     auth: authDisabled ? false : getAuthHandler(context),
     ...(allowedOrigins ? { allowedOrigins } : {}),
     ...(mcp !== undefined ? { mcp } : {}),
