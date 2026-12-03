@@ -6,6 +6,7 @@ import { createKitContext, createViteDevToolsHost } from '@vitejs/devtools-kit/n
 import { createDebug } from 'obug'
 import { DEVTOOLS_ASSETS_BASE, dirAssets } from '../dirs'
 import { getAuthHandler, isClientAuthDisabled } from './auth-handler'
+import { withViteBase } from './base'
 import { DEVTOOLS_CLIENT_MODULE_RESOLUTION } from './constants'
 import { diagnostics } from './diagnostics'
 import { attachJsonRenderer } from './json-render'
@@ -73,7 +74,7 @@ export async function createDevToolsContext(
   if (viteServer) {
     context.staticConfig.dock = {
       ...context.staticConfig.dock,
-      clientModuleResolution: DEVTOOLS_CLIENT_MODULE_RESOLUTION,
+      clientModuleResolution: withViteBase(viteConfig.base, DEVTOOLS_CLIENT_MODULE_RESOLUTION),
     }
   }
 
