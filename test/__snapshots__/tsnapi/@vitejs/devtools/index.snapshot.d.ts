@@ -9,7 +9,6 @@ export interface CreateDevToolsHubOptions {
   server?: Server;
   host?: string;
   wsPort?: number;
-  base?: string;
 }
 export interface DevToolsHub {
   hub: HubInstance;

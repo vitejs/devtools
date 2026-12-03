@@ -6,7 +6,6 @@ import type { ViteDevToolsUiOptions } from '../ui'
 import {
   DEVTOOLS_DIRNAME,
   DEVTOOLS_DOCK_IMPORTS_VIRTUAL_ID,
-  DEVTOOLS_MOUNT_PATH,
   DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH,
 } from '@vitejs/devtools-kit/constants'
 import { createDevToolsContext } from '../context'
@@ -72,11 +71,10 @@ export function DevToolsServer(
         // runtime it is a node http/https server crossws can hook `upgrade` on.
         server: (viteDevServer.httpServer ?? undefined) as NodeHttpServer | undefined,
         host,
-        base,
       })
       close = devtools.close
 
-      const handle = createDevToolsHandler(devtools.middleware, base)
+      const handle = createDevToolsHandler(devtools.middleware)
       // Vite applies `base` after `configureServer` middlewares, so the root
       // mount stays reachable as before and a second one answers under `base`.
       viteDevServer.middlewares.use(handle)
@@ -105,29 +103,18 @@ export function DevToolsServer(
 
 /**
  * Redirect the bare mount path to its trailing-slash form, then defer to the
- * hub. Under a non-root `base` the redirect is relative, so it still lands on
- * the right prefix when a parent server stripped it before handing over.
+ * hub. The redirect is relative so it lands under whatever prefix the request
+ * came through, including one a parent server stripped before handing over.
  */
-function createDevToolsHandler(hub: Connect.NextHandleFunction, base: string = '/'): Connect.NextHandleFunction {
+function createDevToolsHandler(hub: Connect.NextHandleFunction): Connect.NextHandleFunction {
   return (req, res, next) => {
     const url = req.url
     if (url === DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH || url?.startsWith(`${DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH}?`)) {
-      const target = base === '/' ? DEVTOOLS_MOUNT_PATH : `${DEVTOOLS_DIRNAME}/`
       res.statusCode = 302
-      res.setHeader('Location', `${target}${url.slice(DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH.length)}`)
+      res.setHeader('Location', `${DEVTOOLS_DIRNAME}/${url.slice(DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH.length)}`)
       res.end()
       return
     }
     hub(req, res, next)
   }
-}
-
-/** `url` relative to Vite's `base` when it targets the DevTools mount under it. */
-function stripBaseFromMount(url: string | undefined, prefix: string): string | undefined {
-  if (!url?.startsWith(prefix))
-    return undefined
-  const rest = url.slice(prefix.length)
-  if (rest === DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH || rest.startsWith(DEVTOOLS_MOUNT_PATH) || rest.startsWith(`${DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH}?`))
-    return rest
-  return undefined
 }

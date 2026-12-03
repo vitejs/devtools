@@ -42,7 +42,7 @@ describe('devToolsServer under a Vite base', () => {
 
   it.each([
     { input: '/foo/__devtools/embedded.js', expected: { status: 200, type: 'text/javascript; charset=utf-8', location: null } },
-    { input: '/foo/__devtools/__connection.json', expected: { status: 200, type: 'application/json', location: null } },
+    { input: '/foo/__devtools/__connection.json', expected: { status: 200, type: 'application/json;charset=UTF-8', location: null } },
     { input: '/foo/__devtools', expected: { status: 302, type: null, location: '__devtools/' } },
     { input: '/foo/__devtools?x=1', expected: { status: 302, type: null, location: '__devtools/?x=1' } },
     { input: '/__devtools/embedded.js', expected: { status: 200, type: 'text/javascript; charset=utf-8', location: null } },
@@ -65,7 +65,7 @@ describe('devToolsServer under a Vite base', () => {
       {
         "clientModuleResolution": "/foo/@id/{specifier}",
         "sse": {
-          "path": "/foo/__devtools/__sse",
+          "path": "/__devtools/__sse",
         },
         "websocket": {
           "path": "/__devtools/__ws",
