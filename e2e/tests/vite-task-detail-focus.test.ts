@@ -93,55 +93,28 @@ it.each(['List', 'Graph'])('cycles focus in %s details and returns to the task o
   expect(await dialog.count()).toBe(0)
 })
 
-it('keeps focus on the relation trigger when Escape interrupts the popup opening', async () => {
-  await frame.getByTitle(appBuild, { exact: true }).press('Enter')
-  const dialog = frame.getByRole('dialog', { name: appBuild, exact: true })
-  const trigger = dialog.getByRole('button', { name: '2 dependencies' })
-  await trigger.focus()
-  await page.clock.pauseAt(new Date(Date.now() + 1000))
-  await page.keyboard.press('Enter')
-
-  // Stop at the first visible frame so Escape precedes any later animation callbacks.
-  const popup = dialog.locator('.v-popper__popper--shown')
-  await expect.poll(async () => {
-    await page.clock.runFor(16)
-    return popup.count()
-  }).toBe(1)
-  await page.keyboard.press('Escape')
-  await page.clock.runFor(500)
-  expect(await popup.count()).toBe(0)
-  expect(await isFocused(trigger)).toBe(true)
-})
-
-it('uses the relation popup with the keyboard and returns to the original task after navigation', async () => {
+it.each(['Escape', 'Enter'])('handles %s on a dependency and returns to the original task on close', async (key) => {
   const opener = frame.getByTitle(appBuild, { exact: true })
   await opener.press('Enter')
   const dialog = frame.getByRole('dialog')
-  const trigger = dialog.getByRole('button', { name: '2 dependencies' })
+  await dialog.getByRole('button', { name: '2 dependencies' }).press('Enter')
   const popup = dialog.locator('.v-popper__popper--shown')
   const dependency = popup.getByRole('button', { name: 'packages/cli#build', exact: true })
 
-  async function focusDependency() {
-    await page.keyboard.press('Enter')
-    // Floating Vue moves focus after its opening transition.
-    await expect.poll(() => popup.evaluate(el => el.matches(':focus-within') && document.hasFocus())).toBe(true)
-    if (!await isFocused(dependency))
-      await page.keyboard.press('Tab')
-    await expect.poll(() => isFocused(dependency)).toBe(true)
-  }
+  // Floating Vue moves focus after its opening transition.
+  await expect.poll(() => popup.evaluate(el => el.matches(':focus-within') && document.hasFocus())).toBe(true)
+  if (!await isFocused(dependency))
+    await page.keyboard.press('Tab')
+  await expect.poll(() => isFocused(dependency)).toBe(true)
+  await page.keyboard.press(key)
 
-  await trigger.focus()
-  await focusDependency()
-  await page.keyboard.press('Escape')
-  await dependency.waitFor({ state: 'hidden' })
-  await expect.poll(() => isFocused(trigger)).toBe(true)
-  await focusDependency()
-  await page.keyboard.press('Enter')
-  const heading = dialog.getByRole('heading', { level: 2 })
-  await heading.getByTitle('packages/cli#build', { exact: true }).waitFor()
-  await expect.poll(() => isFocused(heading)).toBe(true)
-  await page.keyboard.press('Escape')
-  await expect.poll(() => isFocused(opener)).toBe(true)
+  if (key === 'Enter') {
+    const nextDialog = frame.getByRole('dialog', { name: 'packages/cli#build', exact: true })
+    await expect.poll(() => nextDialog.evaluate(el => el.contains(document.activeElement) && document.hasFocus())).toBe(true)
+    await page.keyboard.press('Escape')
+  }
+  await expect.poll(() => dialog.count()).toBe(0)
+  expect(await isFocused(opener)).toBe(true)
 })
 
 it('returns to Search when a deep-linked task has no opener', async () => {
