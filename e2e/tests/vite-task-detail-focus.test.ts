@@ -117,7 +117,7 @@ it.each(['Escape', 'Enter'])('handles %s on a dependency and returns to the orig
   expect(await isFocused(opener)).toBe(true)
 })
 
-it('returns to Search when a deep-linked task has no opener', async () => {
+it('returns focus to Search after a deep link and to the clicked task after backdrop dismissal', async () => {
   const route = new URL(frame.url())
   route.searchParams.set('task', appBuild)
   await frame.goto(route.href)
@@ -125,12 +125,9 @@ it('returns to Search when a deep-linked task has no opener', async () => {
   await expect.poll(() => isFocused(dialog.getByRole('heading', { level: 2 }))).toBe(true)
   await page.keyboard.press('Escape')
   await expect.poll(() => isFocused(frame.getByPlaceholder('Search'))).toBe(true)
-})
 
-it('returns focus to the clicked task when the backdrop is clicked', async () => {
   const opener = frame.getByTitle(appBuild, { exact: true })
   await opener.click()
-  const dialog = frame.getByRole('dialog')
   await dialog.click({ position: { x: 1, y: 1 } })
   await expect.poll(() => isFocused(opener)).toBe(true)
   expect(await dialog.count()).toBe(0)
