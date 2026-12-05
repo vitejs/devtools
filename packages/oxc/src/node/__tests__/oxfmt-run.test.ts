@@ -197,29 +197,40 @@ describe('oxfmtRun', () => {
       reason: 'Command exited with code 2.',
     },
   ])(
-    'rejects execution failures: $write/$exitCode/$reason',
+    'returns diagnostics for execution failures: $write/$exitCode/$reason',
     async ({ write, reason, ...result }) => {
       const cwd = await createFixture()
       vi.mocked(x).mockResolvedValue(result)
       const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-      await expect(handler({ write })).rejects.toMatchObject({
-        name: 'OXDT0007',
-        message: expect.stringContaining(reason),
+      await expect(handler({ write })).resolves.toEqual({
+        exitCode: result.exitCode,
+        error: `Failed to run Oxfmt: ${reason}`,
       })
       await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
     },
   )
 
-  it('preserves process startup failures', async () => {
+  it('returns a diagnostic when the formatter cannot start', async () => {
     const cwd = await createFixture()
     vi.mocked(x).mockRejectedValue(new Error('spawn oxfmt ENOENT'))
     const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-    await expect(handler({ write: false })).rejects.toMatchObject({
-      name: 'OXDT0007',
-      message: expect.stringContaining('spawn oxfmt ENOENT'),
+    await expect(handler({ write: false })).resolves.toMatchObject({
+      error: 'Failed to run Oxfmt: spawn oxfmt ENOENT',
     })
     await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+  })
+
+  it('rejects a history save failure after a successful write', async () => {
+    const cwd = await createFixture()
+    await writeFile(join(cwd, '.devtools-oxc'), 'This file blocks the history directory.')
+    vi.mocked(x).mockResolvedValue({ exitCode: 0, stdout: clean, stderr: '' })
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+
+    await expect(handler({ write: true })).rejects.toMatchObject({
+      name: 'OXDT0007',
+      cause: expect.any(Error),
+    })
   })
 })

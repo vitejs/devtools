@@ -16,6 +16,8 @@ const write = ref(false)
 const commandLine = ref('')
 const gitDirty = ref(false)
 const errorMessage = ref('')
+const dismissedErrors = ref<{ id: number; write: boolean; message: string }[]>([])
+let dialogId = 0
 let previewRequest = 0
 
 async function loadPreview() {
@@ -35,6 +37,7 @@ async function loadPreview() {
 
 watch(open, isOpen => {
   if (!isOpen) return
+  dialogId++
   stage.value = 'confirm'
   write.value = false
   commandLine.value = ''
@@ -48,27 +51,52 @@ watch(write, () => {
 })
 
 async function confirmRun() {
+  const id = dialogId
+  const writeFiles = write.value
   stage.value = 'running'
   errorMessage.value = ''
   try {
-    const { exitCode } = await rpc.value.call('devtools-oxc:run-format', { write: write.value })
-    emit('complete', write.value)
-    if (!open.value) return
-    if (!write.value) {
+    const result = await rpc.value.call('devtools-oxc:run-format', {
+      write: writeFiles,
+    })
+    if (result.error) throw new Error(result.error)
+    emit('complete', writeFiles)
+    if (!open.value || id !== dialogId) return
+    if (!writeFiles) {
       open.value = false
       return
     }
-    stage.value = exitCode === 0 ? 'success' : 'error'
-    if (exitCode !== 0) errorMessage.value = `Oxfmt exited with code ${exitCode}.`
+    stage.value = result.exitCode === 0 ? 'success' : 'error'
+    if (result.exitCode !== 0) errorMessage.value = `Oxfmt exited with code ${result.exitCode}.`
   } catch (error) {
-    if (!open.value) return
+    const message = error instanceof Error ? error.message : String(error)
+    if (!open.value || id !== dialogId) {
+      dismissedErrors.value.push({ id, write: writeFiles, message })
+      return
+    }
     stage.value = 'error'
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = message
   }
 }
 </script>
 
 <template>
+  <div
+    v-for="failure in dismissedErrors"
+    :key="failure.id"
+    role="alert"
+    class="flex items-start justify-between gap-3 rounded-lg border border-base p3"
+  >
+    <div class="min-w-0">
+      <strong class="text-red">{{
+        failure.write ? 'Format write failed' : 'Format check failed'
+      }}</strong>
+      <pre class="m0 mt1 whitespace-pre-wrap break-words text-sm">{{ failure.message }}</pre>
+    </div>
+    <ActionButton @click="dismissedErrors = dismissedErrors.filter(item => item.id !== failure.id)">
+      Dismiss
+    </ActionButton>
+  </div>
   <OverlayModal v-model:open="open">
     <template #title> Run Oxfmt with devtools </template>
 
@@ -118,7 +146,9 @@ async function confirmRun() {
           />
           {{ stage === 'success' ? 'Formatting finished successfully.' : 'Formatting failed.' }}
         </div>
-        <p v-if="errorMessage" class="m0 op70 text-sm">{{ errorMessage }}</p>
+        <pre v-if="errorMessage" class="m0 whitespace-pre-wrap break-words text-sm">{{
+          errorMessage
+        }}</pre>
         <div class="flex-auto" />
         <div class="flex justify-end">
           <ActionButton variant="primary" @click="open = false"> Close </ActionButton>
