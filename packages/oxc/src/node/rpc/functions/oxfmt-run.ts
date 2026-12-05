@@ -131,7 +131,7 @@ export const oxfmtRun = defineOxcRpc({
   type: 'action',
   jsonSerializable: true,
   setup: context => ({
-    handler: async ({ write, returnError }: { write: boolean; returnError?: boolean }) => {
+    handler: async ({ write }: { write: boolean }) => {
       let exitCode: number | undefined
       let log: OxfmtFormatLog
       try {
@@ -143,15 +143,10 @@ export const oxfmtRun = defineOxcRpc({
         log = parseOxfmtFormatOutput(result.stdout, write ? 'write' : 'check', exitCode)
         const reason = getOxfmtRunError(result.stderr, exitCode, log.status)
         if (reason) {
-          throw diagnostics.OXDT0007({
-            reason,
-          })
+          return { exitCode, error: diagnostics.OXDT0007({ reason }).message }
         }
       } catch (error) {
-        const diagnostic = toOxfmtRunDiagnostic(error)
-        // The inspector displays command failures alongside the run that produced them.
-        if (returnError) return { exitCode, error: diagnostic.message }
-        throw diagnostic
+        return { exitCode, error: toOxfmtRunDiagnostic(error).message }
       }
 
       try {

@@ -58,7 +58,6 @@ async function confirmRun() {
   try {
     const result = await rpc.value.call('devtools-oxc:run-format', {
       write: writeFiles,
-      returnError: true,
     })
     if (result.error) throw new Error(result.error)
     emit('complete', writeFiles)
