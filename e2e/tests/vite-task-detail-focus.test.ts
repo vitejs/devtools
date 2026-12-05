@@ -93,6 +93,26 @@ it.each(['List', 'Graph'])('cycles focus in %s details and returns to the task o
   expect(await dialog.count()).toBe(0)
 })
 
+it('keeps focus on the relation trigger when Escape interrupts the popup opening', async () => {
+  await frame.getByTitle(appBuild, { exact: true }).press('Enter')
+  const dialog = frame.getByRole('dialog', { name: appBuild, exact: true })
+  const trigger = dialog.getByRole('button', { name: '2 dependencies' })
+  await trigger.focus()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await page.keyboard.press('Enter')
+
+  // Stop at the first visible frame so Escape precedes any later animation callbacks.
+  const popup = dialog.locator('.v-popper__popper--shown')
+  await expect.poll(async () => {
+    await page.clock.runFor(16)
+    return popup.count()
+  }).toBe(1)
+  await page.keyboard.press('Escape')
+  await page.clock.runFor(500)
+  expect(await popup.count()).toBe(0)
+  expect(await isFocused(trigger)).toBe(true)
+})
+
 it('uses the relation popup with the keyboard and returns to the original task after navigation', async () => {
   const opener = frame.getByTitle(appBuild, { exact: true })
   await opener.press('Enter')

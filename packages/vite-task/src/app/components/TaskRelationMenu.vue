@@ -11,6 +11,7 @@ defineEmits<{ select: [id: string] }>()
 const isTaskInGraph = inject(isTaskInGraphKey)
 if (!isTaskInGraph)
   throw new Error('Task navigation requires the vite-task graph provider.')
+// Floating Vue checks noAutoFocus after the opening transition. Escape can close the menu first.
 const shown = ref(false)
 const trigger = useTemplateRef('trigger')
 
@@ -27,7 +28,7 @@ onKeyDown('Escape', (event) => {
 
 <template>
   <!-- @vue-expect-error floating-vue 5.4 types the supported container selector as Date. -->
-  <VDropdown v-model:shown="shown" container="#task-detail-dialog" placement="bottom-start">
+  <VDropdown v-model:shown="shown" :no-auto-focus="!shown" container="#task-detail-dialog" placement="bottom-start">
     <FlowmapNode class-node-outer="border-dashed">
       <template #inner>
         <button ref="trigger" :aria-expanded="shown" class="flex items-center gap1 text-sm px3 py1" :class="direction === 'dependencies' ? 'text-orange' : 'text-blue'">
