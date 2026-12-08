@@ -1,5 +1,52 @@
+import type { FileData, Message } from '../../types'
 import { expect, it } from 'vitest'
-import { locateByteOffsets } from './lint-marker-positions'
+import { getLintDisplayLines, locateByteOffsets } from './lint-marker-positions'
+
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n'],
+  ['CR', '\r'],
+])('displays each saved diagnostic label on its own line with %s endings', (_, newline) => {
+  const openingLine = 'function café() {'
+  const source = ['// example', openingLine, ''].join(newline)
+  const encoder = new TextEncoder()
+  const opened = {
+    label: 'Opened here',
+    span: {
+      line: 2,
+      column: 18,
+      length: 1,
+      offset: encoder.encode(source).length - newline.length - 1,
+    },
+  }
+  const missing = {
+    label: '`}` expected',
+    span: { line: 3, column: 1, length: 0, offset: encoder.encode(source).length },
+  }
+  const message: Message = {
+    message: 'Expected `}` but found `EOF`',
+    filename: 'example.js',
+    severity: 'error',
+    code: '',
+    url: '',
+    help: '',
+    causes: [],
+    related: [],
+    labels: [missing, opened],
+  }
+  const file: FileData = {
+    filename: message.filename,
+    source,
+    lines: [{ line: 3, messages: [message] }],
+  }
+
+  expect(getLintDisplayLines(file)).toEqual([
+    { line: 2, code: openingLine, markers: [{ label: opened, message }] },
+    { line: 3, code: '', markers: [{ label: missing, message }] },
+  ])
+  expect(file.lines).toEqual([{ line: 3, messages: [message] }])
+  expect(message.labels).toEqual([missing, opened])
+})
 
 it('locates both ends of a byte range across highlighted tokens', () => {
   const tokens = ['\t"🧪汉字é"', '; ', 'café', '()']

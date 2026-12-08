@@ -1,50 +1,20 @@
 <script setup lang="ts">
-import type { Label, LineData } from '../../../src/types'
+import type { Label } from '../../../src/types'
+import type { LintDisplayLine } from '~/utils/lint-marker-positions'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { Tooltip as VTooltip } from 'floating-vue'
 import { calculateErrorHeight, getFileExt, processLabelHtml } from '~/composables/useFileUtils'
 import { measureLintMarkers } from '~/utils/lint-marker-positions'
 
 interface Props {
-  lineData: LineData
+  lineData: LintDisplayLine
   filename: string
-  source: string
 }
 
 const props = defineProps<Props>()
 
-// Compute the code for the current line
-const currentLineCode = computed(() => {
-  const lines = props.source.split('\n')
-  return lines[props.lineData.line - 1] || ''
-})
-
-// Get the file extension
 const fileExt = computed(() => getFileExt(props.filename))
-
-// Compute the error marker height
-const errorHeight = computed(() => calculateErrorHeight(props.lineData.messages))
-
-// Get the sorted labels
-const sortedLabels = computed(() => {
-  return props.lineData.messages
-    .flatMap(m => m.labels || [])
-    .sort((a, b) => a.span.column - b.span.column)
-})
-
-// Get the message associated with a label
-function getMessageForLabel(column: number) {
-  for (const message of props.lineData.messages) {
-    if (message.labels) {
-      for (const label of message.labels) {
-        if (label.span.column === column) {
-          return message
-        }
-      }
-    }
-  }
-  return null
-}
+const errorHeight = computed(() => calculateErrorHeight(props.lineData.markers.length))
 
 const sourceBlock = useTemplateRef('sourceBlock')
 const markerPositions = shallowRef<ReturnType<typeof measureLintMarkers>>()
@@ -53,13 +23,13 @@ function updateMarkerPositions() {
   if (sourceBlock.value) {
     markerPositions.value = measureLintMarkers(
       sourceBlock.value,
-      currentLineCode.value,
-      sortedLabels.value,
+      props.lineData.code,
+      props.lineData.markers.map(({ label }) => label),
     )
   }
 }
 
-watch([sourceBlock, currentLineCode, fileExt, sortedLabels], updateMarkerPositions, {
+watch([sourceBlock, () => props.lineData], updateMarkerPositions, {
   flush: 'post',
 })
 useResizeObserver(sourceBlock, updateMarkerPositions)
@@ -90,15 +60,15 @@ function severityClass(severity: string | undefined) {
         <span class="op-fade font-mono text-sm relative top-3px">{{ lineData.line }}</span>
         <div class="flex-1">
           <div ref="sourceBlock" class="w-max">
-            <Shiki :code="currentLineCode" :ext="fileExt" />
+            <Shiki :code="lineData.code" :ext="fileExt" />
           </div>
 
           <div class="flex relative" :style="{ minHeight: `${errorHeight}px`, top: '-10px' }">
             <a
-              v-for="(label, labelIndex) in sortedLabels"
+              v-for="({ label, message }, labelIndex) in lineData.markers"
               :key="labelIndex"
               target="_blank"
-              :href="getMessageForLabel(label.span.column)?.url"
+              :href="message.url"
               class="absolute whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
               group
               :style="markerStyle(label)"
@@ -107,31 +77,27 @@ function severityClass(severity: string | undefined) {
                 <div>
                   <div class="marker-underline" aria-hidden="true" />
                   <div
-                    v-if="labelIndex < sortedLabels.length - 1"
+                    v-if="labelIndex < lineData.markers.length - 1"
                     class="marker-stem"
-                    :style="{ height: `${(sortedLabels.length - labelIndex - 1) * 2}lh` }"
+                    :style="{ height: `${(lineData.markers.length - labelIndex - 1) * 2}lh` }"
                     aria-hidden="true"
                   />
                   <div class="marker-connector flex">
                     <div aria-hidden="true">╰─</div>
                     <div
-                      v-if="(label as any).label"
+                      v-if="label.label"
                       class="ml1"
-                      v-html="`${processLabelHtml((label as any).label)}.`"
+                      v-html="`${processLabelHtml(label.label)}.`"
                     />
-                    <div
-                      class="ml1"
-                      :class="severityClass(getMessageForLabel(label.span.column)?.severity)"
-                    >
-                      {{ getMessageForLabel(label.span.column)?.code }}
+                    <div class="ml1" :class="severityClass(message.severity)">
+                      {{ message.code }}
                     </div>
                   </div>
                 </div>
                 <template #popper>
                   <div class="max-w-sm">
                     <ErrorTooltip
-                      v-if="getMessageForLabel(label.span.column)"
-                      :message="getMessageForLabel(label.span.column)!"
+                      :message="message"
                       :filename="filename"
                       :line="lineData.line"
                       :column="label.span.column"

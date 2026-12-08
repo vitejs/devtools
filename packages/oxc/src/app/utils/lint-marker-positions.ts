@@ -1,4 +1,36 @@
-import type { Label } from '../../types'
+import type { FileData, Label, Message } from '../../types'
+
+export interface LintDisplayLine {
+  line: number
+  code: string
+  markers: { label: Label; message: Message }[]
+}
+
+export function getLintDisplayLines({ source, lines }: FileData): LintDisplayLine[] {
+  const sourceLines = source.split(/\r\n?|\n/)
+  const markersByLine = new Map<number, LintDisplayLine['markers']>()
+
+  // Saved reports group each message under its first label's line.
+  for (const { line, messages } of lines) {
+    if (!markersByLine.has(line)) markersByLine.set(line, [])
+    for (const message of messages) {
+      for (const label of message.labels ?? []) {
+        const targetLine = label.span.line ?? line
+        const markers = markersByLine.get(targetLine) ?? []
+        markers.push({ label, message })
+        markersByLine.set(targetLine, markers)
+      }
+    }
+  }
+
+  return [...markersByLine]
+    .sort(([a], [b]) => a - b)
+    .map(([line, markers]) => ({
+      line,
+      code: sourceLines[line - 1] ?? '',
+      markers: markers.sort((a, b) => a.label.span.column - b.label.span.column),
+    }))
+}
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
