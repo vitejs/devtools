@@ -21,8 +21,11 @@ export type OxfmtFormatLog = {
 
 export type OxfmtFormatResult = OxfmtFormatLog & { timestamp: number }
 
+let lastTimestamp = 0
+
 export async function saveOxfmtFormatResult(root: string, log: OxfmtFormatLog) {
-  const timestamp = Date.now()
+  const timestamp = Math.max(Date.now(), lastTimestamp + 1)
+  lastTimestamp = timestamp
   const dir = resolve(root, '.devtools-oxc', 'fmt', String(timestamp))
   await ensureOxcGitignored(root)
   await mkdir(dir, { recursive: true })
@@ -118,43 +121,61 @@ export const oxfmtFormatPreview = defineOxcRpc({
   }),
 })
 
-function toOxfmtRunDiagnostic(error: unknown) {
+function toOxfmtRunDiagnostic(error: unknown, method?: 'error') {
   if (error instanceof Diagnostic) return error
-  return diagnostics.OXDT0007({
-    reason: error instanceof Error ? error.message : String(error),
-    cause: error,
-  })
+  return diagnostics.OXDT0007(
+    {
+      reason: error instanceof Error ? error.message : String(error),
+      cause: error,
+    },
+    method ? { method } : undefined,
+  )
+}
+
+async function executeOxfmtRun(
+  root: string,
+  write: boolean,
+): Promise<{ exitCode: number | undefined; error?: string }> {
+  let exitCode: number | undefined
+  let log: OxfmtFormatLog
+  try {
+    const command = getOxfmtFormatCommand(write, isVitePlusInstalled(root))
+    const result = await x(command.command, command.args, {
+      nodeOptions: { cwd: root, env: { FORCE_COLOR: '0', NO_COLOR: '1' } },
+    })
+    exitCode = result.exitCode
+    log = parseOxfmtFormatOutput(result.stdout, write ? 'write' : 'check', exitCode)
+    const reason = getOxfmtRunError(result.stderr, exitCode, log.status)
+    if (reason) {
+      return { exitCode, error: diagnostics.OXDT0007({ reason }, { method: 'error' }).message }
+    }
+  } catch (error) {
+    return { exitCode, error: toOxfmtRunDiagnostic(error, 'error').message }
+  }
+
+  try {
+    await saveOxfmtFormatResult(root, log)
+  } catch (error) {
+    throw toOxfmtRunDiagnostic(error)
+  }
+  return { exitCode }
 }
 
 export const oxfmtRun = defineOxcRpc({
   name: 'devtools-oxc:run-format',
   type: 'action',
   jsonSerializable: true,
-  setup: context => ({
-    handler: async ({ write }: { write: boolean }) => {
-      let exitCode: number | undefined
-      let log: OxfmtFormatLog
-      try {
-        const command = getOxfmtFormatCommand(write, isVitePlusInstalled(context.cwd))
-        const result = await x(command.command, command.args, {
-          nodeOptions: { cwd: context.cwd, env: { FORCE_COLOR: '0', NO_COLOR: '1' } },
-        })
-        exitCode = result.exitCode
-        log = parseOxfmtFormatOutput(result.stdout, write ? 'write' : 'check', exitCode)
-        const reason = getOxfmtRunError(result.stderr, exitCode, log.status)
-        if (reason) {
-          return { exitCode, error: diagnostics.OXDT0007({ reason }).message }
-        }
-      } catch (error) {
-        return { exitCode, error: toOxfmtRunDiagnostic(error).message }
-      }
-
-      try {
-        await saveOxfmtFormatResult(context.cwd, log)
-      } catch (error) {
-        throw toOxfmtRunDiagnostic(error)
-      }
-      return { exitCode }
-    },
-  }),
+  setup: context => {
+    let queue: Promise<unknown> = Promise.resolve()
+    return {
+      handler: ({ write }: { write: boolean }) => {
+        const run = queue.then(
+          () => executeOxfmtRun(context.cwd, write),
+          () => executeOxfmtRun(context.cwd, write),
+        )
+        queue = run.catch(() => {})
+        return run
+      },
+    }
+  },
 })

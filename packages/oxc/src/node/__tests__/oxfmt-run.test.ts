@@ -233,4 +233,58 @@ describe('oxfmtRun', () => {
       cause: expect.any(Error),
     })
   })
+
+  it('serializes overlapping runs and keeps history timestamps distinct', async () => {
+    const cwd = await createFixture()
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>(resolve => {
+      releaseFirst = resolve
+    })
+    let calls = 0
+    vi.mocked(x).mockImplementation((() => {
+      calls++
+      if (calls === 1) {
+        return firstGate.then(() => ({ exitCode: 1, stdout: issues, stderr: '' }))
+      }
+      return Promise.resolve({ exitCode: 0, stdout: clean, stderr: '' })
+    }) as any)
+
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+    const firstRun = handler({ write: false })
+    const secondRun = handler({ write: true })
+
+    await vi.waitFor(() => expect(vi.mocked(x)).toHaveBeenCalledTimes(1))
+    expect(calls).toBe(1)
+
+    releaseFirst()
+    await expect(Promise.all([firstRun, secondRun])).resolves.toEqual([
+      { exitCode: 1 },
+      { exitCode: 0 },
+    ])
+    expect(calls).toBe(2)
+
+    const saved = await listOxfmtFormatResults(cwd)
+    expect(saved).toHaveLength(2)
+    expect(new Set(saved.map(item => item.timestamp)).size).toBe(2)
+    expect(saved.map(item => ({ mode: item.mode, status: item.status }))).toEqual([
+      { mode: 'write', status: 'clean' },
+      { mode: 'check', status: 'issues' },
+    ])
+  })
+
+  it('continues processing the queue after a history save failure', async () => {
+    const cwd = await createFixture()
+    const blockerPath = join(cwd, '.devtools-oxc')
+    await writeFile(blockerPath, 'This file blocks the history directory.')
+    vi.mocked(x).mockResolvedValue({ exitCode: 0, stdout: clean, stderr: '' })
+
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+    await expect(handler({ write: true })).rejects.toMatchObject({ name: 'OXDT0007' })
+
+    await rm(blockerPath)
+    await expect(handler({ write: false })).resolves.toEqual({ exitCode: 0 })
+    await expect(listOxfmtFormatResults(cwd)).resolves.toMatchObject([
+      { mode: 'check', status: 'clean' },
+    ])
+  })
 })

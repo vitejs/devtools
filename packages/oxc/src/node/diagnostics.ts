@@ -38,7 +38,7 @@ export const diagnostics = /* #__PURE__ */ defineDiagnostics({
     },
     OXDT0007: {
       why: (p: { reason: string }) => `Failed to run Oxfmt: ${p.reason}`,
-      fix: 'Check that Oxfmt is installed and its configuration is valid, then try again.',
+      fix: 'Check that Oxfmt is installed, its configuration and source files are valid, and the project directory is writable, then try again.',
     },
   },
 })

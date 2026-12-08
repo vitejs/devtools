@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from '@vitejs/devtools-ui/components/Action/ActionButton.vue'
 import ContainerCard from '@vitejs/devtools-ui/components/Container/ContainerCard.vue'
 import DisplayBadge from '@vitejs/devtools-ui/components/Display/DisplayBadge.vue'
 import DisplayFileIcon from '@vitejs/devtools-ui/components/Display/DisplayFileIcon.vue'
@@ -7,11 +8,20 @@ import OverlayModal from '@vitejs/devtools-ui/components/Overlay/OverlayModal.vu
 import VisualEmptyState from '@vitejs/devtools-ui/components/Visual/VisualEmptyState.vue'
 import { groupByDate } from '@vitejs/devtools-ui/utils/date-groups'
 import { useAsyncState } from '@vueuse/core'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRpc } from '#imports'
+import { formatOxfmtErrorOutput, formatRunStore } from '~/utils/format-run-state'
 
 const rpc = useRpc()
 const runFormatOpen = ref(false)
+const { dismissedErrors, lastCompleted, dismissError } = formatRunStore
+const dismissedErrorItems = computed(() =>
+  dismissedErrors.value.map(failure => ({
+    id: failure.id,
+    write: failure.write,
+    output: formatOxfmtErrorOutput(failure.message),
+  })),
+)
 const expandedResults = ref<Record<number, boolean>>({})
 const deleteOpen = ref(false)
 const selectedResultId = ref('')
@@ -23,6 +33,9 @@ async function handleFormatComplete(write: boolean) {
   const [latestResult] = formatResults.value
   if (latestResult?.files.length) expandedResults.value = { [latestResult.timestamp]: true }
 }
+watch(lastCompleted, completed => {
+  if (completed) handleFormatComplete(completed.write)
+})
 function requestDelete(timestamp: number) {
   selectedResultId.value = String(timestamp)
   deleteError.value = ''
@@ -91,7 +104,30 @@ function toggleGroup(group: { key: string }, open: boolean) {
       </div>
     </div>
 
-    <RunOxfmtDialog v-model:open="runFormatOpen" @complete="handleFormatComplete" />
+    <RunOxfmtDialog v-model:open="runFormatOpen" />
+
+    <div
+      v-for="failure in dismissedErrorItems"
+      :key="failure.id"
+      role="alert"
+      class="flex flex-col gap-2.5 rounded-lg border border-red-500/20 bg-red-500/5 p3"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-sm font-medium text-red-600 dark:text-red-400">
+          <span class="i-ph-x-circle-duotone shrink-0" />
+          <span>{{ failure.write ? 'Format write failed' : 'Format check failed' }}</span>
+        </div>
+        <ActionButton size="sm" class="shrink-0" @click="dismissError(failure.id)">
+          Dismiss
+        </ActionButton>
+      </div>
+      <div class="flex flex-col rounded-md border border-base bg-code of-hidden">
+        <pre
+          class="m0 p3 font-mono text-xs leading-relaxed of-auto max-h-72 text-left"
+          :class="failure.output.multiline ? '' : 'whitespace-pre-wrap break-words'"
+        ><code>{{ failure.output.detail }}</code></pre>
+      </div>
+    </div>
 
     <template v-if="formatResultGroups.length">
       <details
