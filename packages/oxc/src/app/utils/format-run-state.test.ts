@@ -13,17 +13,17 @@ it('records, deduplicates, persists, and dismisses format errors', () => {
   const firstId = store.nextId()
   const secondId = store.nextId()
 
-  store.recordDismissedError(firstId, false, 'Check syntax error')
-  store.recordDismissedError(firstId, false, 'Duplicate should be ignored')
-  store.recordDismissedError(secondId, true, 'Write failed')
+  store.recordBackgroundError(firstId, false, 'Check syntax error')
+  store.recordBackgroundError(firstId, false, 'Duplicate should be ignored')
+  store.recordBackgroundError(secondId, true, 'Write failed')
 
-  expect(store.dismissedErrors.value).toEqual([
+  expect(store.backgroundErrors.value).toEqual([
     { id: firstId, write: false, message: 'Check syntax error' },
     { id: secondId, write: true, message: 'Write failed' },
   ])
 
   store.dismissError(firstId)
-  expect(store.dismissedErrors.value).toEqual([
+  expect(store.backgroundErrors.value).toEqual([
     { id: secondId, write: true, message: 'Write failed' },
   ])
 })

@@ -14,9 +14,9 @@ import { formatOxfmtErrorOutput, formatRunStore } from '~/utils/format-run-state
 
 const rpc = useRpc()
 const runFormatOpen = ref(false)
-const { dismissedErrors, lastCompleted, dismissError } = formatRunStore
-const dismissedErrorItems = computed(() =>
-  dismissedErrors.value.map(failure => ({
+const { backgroundErrors, lastCompleted, dismissError } = formatRunStore
+const backgroundErrorItems = computed(() =>
+  backgroundErrors.value.map(failure => ({
     id: failure.id,
     write: failure.write,
     output: formatOxfmtErrorOutput(failure.message),
@@ -107,7 +107,7 @@ function toggleGroup(group: { key: string }, open: boolean) {
     <RunOxfmtDialog v-model:open="runFormatOpen" />
 
     <div
-      v-for="failure in dismissedErrorItems"
+      v-for="failure in backgroundErrorItems"
       :key="failure.id"
       role="alert"
       class="flex flex-col gap-2.5 rounded-lg border border-red-500/20 bg-red-500/5 p3"

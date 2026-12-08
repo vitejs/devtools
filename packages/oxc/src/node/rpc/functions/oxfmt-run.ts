@@ -169,10 +169,7 @@ export const oxfmtRun = defineOxcRpc({
     let queue: Promise<unknown> = Promise.resolve()
     return {
       handler: ({ write }: { write: boolean }) => {
-        const run = queue.then(
-          () => executeOxfmtRun(context.cwd, write),
-          () => executeOxfmtRun(context.cwd, write),
-        )
+        const run = queue.then(() => executeOxfmtRun(context.cwd, write))
         queue = run.catch(() => {})
         return run
       },

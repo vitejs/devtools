@@ -56,9 +56,13 @@ watch(write, () => {
   if (open.value && stage.value === 'confirm') loadPreview()
 })
 
+function isActiveRun(runId: number) {
+  return isMounted && open.value && runId === activeRunId
+}
+
 function handleRunError(runId: number, writeFiles: boolean, message: string) {
-  if (!isMounted || !open.value || runId !== activeRunId) {
-    formatRunStore.recordDismissedError(runId, writeFiles, message)
+  if (!isActiveRun(runId)) {
+    formatRunStore.recordBackgroundError(runId, writeFiles, message)
     return
   }
   stage.value = 'error'
@@ -81,7 +85,7 @@ async function confirmRun() {
       return
     }
     formatRunStore.recordCompleted(runId, writeFiles)
-    if (!isMounted || !open.value || runId !== activeRunId) return
+    if (!isActiveRun(runId)) return
     if (!writeFiles) {
       open.value = false
       return

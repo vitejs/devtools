@@ -203,23 +203,40 @@ describe('oxfmtRun', () => {
       vi.mocked(x).mockResolvedValue(result)
       const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-      await expect(handler({ write })).resolves.toEqual({
-        exitCode: result.exitCode,
-        error: `Failed to run Oxfmt: ${reason}`,
-      })
-      await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        await expect(handler({ write })).resolves.toEqual({
+          exitCode: result.exitCode,
+          error: expect.stringContaining(reason),
+        })
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('[OXDT0007]'))
+        await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+      } finally {
+        errorSpy.mockRestore()
+      }
     },
   )
 
   it('returns a diagnostic when the formatter cannot start', async () => {
     const cwd = await createFixture()
-    vi.mocked(x).mockRejectedValue(new Error('spawn oxfmt ENOENT'))
+    const startupError = new Error('spawn oxfmt ENOENT')
+    vi.mocked(x).mockRejectedValue(startupError)
     const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-    await expect(handler({ write: false })).resolves.toMatchObject({
-      error: 'Failed to run Oxfmt: spawn oxfmt ENOENT',
-    })
-    await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(handler({ write: false })).resolves.toMatchObject({
+        error: expect.stringContaining('spawn oxfmt ENOENT'),
+      })
+      expect(errorSpy).toHaveBeenCalledWith(
+        '%s',
+        expect.stringContaining('[OXDT0007]'),
+        startupError,
+      )
+      await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('rejects a history save failure after a successful write', async () => {

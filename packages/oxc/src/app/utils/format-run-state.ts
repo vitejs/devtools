@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-export interface DismissedFormatError {
+export interface BackgroundFormatError {
   id: number
   write: boolean
   message: string
@@ -13,20 +13,20 @@ export interface CompletedFormatRun {
 
 export function createFormatRunStore() {
   let nextRunId = 0
-  const dismissedErrors = ref<DismissedFormatError[]>([])
+  const backgroundErrors = ref<BackgroundFormatError[]>([])
   const lastCompleted = ref<CompletedFormatRun | null>(null)
 
   function nextId() {
     return ++nextRunId
   }
 
-  function recordDismissedError(id: number, write: boolean, message: string) {
-    if (dismissedErrors.value.some(item => item.id === id)) return
-    dismissedErrors.value = [...dismissedErrors.value, { id, write, message }]
+  function recordBackgroundError(id: number, write: boolean, message: string) {
+    if (backgroundErrors.value.some(item => item.id === id)) return
+    backgroundErrors.value = [...backgroundErrors.value, { id, write, message }]
   }
 
   function dismissError(id: number) {
-    dismissedErrors.value = dismissedErrors.value.filter(item => item.id !== id)
+    backgroundErrors.value = backgroundErrors.value.filter(item => item.id !== id)
   }
 
   function recordCompleted(id: number, write: boolean) {
@@ -34,10 +34,10 @@ export function createFormatRunStore() {
   }
 
   return {
-    dismissedErrors,
+    backgroundErrors,
     lastCompleted,
     nextId,
-    recordDismissedError,
+    recordBackgroundError,
     dismissError,
     recordCompleted,
   }
