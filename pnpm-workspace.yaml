@@ -38,6 +38,7 @@ overrides:
   cac: 'catalog:deps'
   chokidar: 'catalog:devtools'
   compression: ^1.8.2
+  cross-spawn@7: ^7.1.2
   devframe: &devframe ^1.4.0
   # Keep the whole devframe family on one lockstep version. @nuxt/devtools
   # still pins @devframes/*@^0.9, so without these the plugins it drags in

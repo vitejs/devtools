@@ -1,11 +1,11 @@
 import type { ClientScriptEntry, DevToolsDockEntry, DockRendererRegistration, ViteDevToolsNodeContext } from '@vitejs/devtools-kit'
 import type { Server as NodeHttpServer } from 'node:http'
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 import type { ResolvedDevToolsConfig } from '../config'
 import type { ViteDevToolsUiOptions } from '../ui'
 import {
+  DEVTOOLS_DIRNAME,
   DEVTOOLS_DOCK_IMPORTS_VIRTUAL_ID,
-  DEVTOOLS_MOUNT_PATH,
   DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH,
 } from '@vitejs/devtools-kit/constants'
 import { createDevToolsContext } from '../context'
@@ -56,6 +56,7 @@ export function DevToolsServer(
         devtoolsConfig,
       )
 
+      const base = viteDevServer.config.base
       const host = viteDevServer.config.server.host === true
         ? '0.0.0.0'
         : viteDevServer.config.server.host || 'localhost'
@@ -72,19 +73,14 @@ export function DevToolsServer(
         host,
       })
       close = devtools.close
-      viteDevServer.middlewares.use((req, res, next) => {
-        if (req.url === DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH || req.url?.startsWith(`${DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH}?`)) {
-          res.statusCode = 302
-          res.setHeader('Location', `${DEVTOOLS_MOUNT_PATH}${req.url.slice(DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH.length)}`)
-          res.end()
-          return
-        }
 
-        next()
-      })
-      // The hub middleware answers the whole `/__devtools/` surface and
-      // `next()`s outside its base, so mount it at the server root.
-      viteDevServer.middlewares.use(devtools.middleware)
+      const handle = createDevToolsHandler(devtools.middleware)
+      // Vite applies `base` after `configureServer` middlewares, so the root
+      // mount stays reachable as before and a second one answers under `base`.
+      viteDevServer.middlewares.use(handle)
+      const prefix = base.replace(/\/+$/, '')
+      if (prefix)
+        viteDevServer.middlewares.use(prefix, handle)
     },
     async closeBundle() {
       await close?.()
@@ -102,5 +98,23 @@ export function DevToolsServer(
         return renderDockImportsMap(context.docks.values())
       }
     },
+  }
+}
+
+/**
+ * Redirect the bare mount path to its trailing-slash form, then defer to the
+ * hub. The redirect is relative so it lands under whatever prefix the request
+ * came through, including one a parent server stripped before handing over.
+ */
+function createDevToolsHandler(hub: Connect.NextHandleFunction): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    const url = req.url
+    if (url === DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH || url?.startsWith(`${DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH}?`)) {
+      res.statusCode = 302
+      res.setHeader('Location', `${DEVTOOLS_DIRNAME}/${url.slice(DEVTOOLS_MOUNT_PATH_NO_TRAILING_SLASH.length)}`)
+      res.end()
+      return
+    }
+    hub(req, res, next)
   }
 }

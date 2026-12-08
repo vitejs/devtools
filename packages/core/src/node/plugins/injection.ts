@@ -1,6 +1,7 @@
 import type { Plugin } from 'vite'
 import type { DevToolsUserOptions } from '../plugin-options'
 import { DEVTOOLS_MOUNT_PATH } from '@vitejs/devtools-kit/constants'
+import { withViteBase } from '../base'
 import { diagnostics } from '../diagnostics'
 
 /**
@@ -32,11 +33,9 @@ export function DevToolsInjection(build?: DevToolsUserOptions['build']): Plugin 
       return !env.isSsrBuild && (env.command === 'serve' || build?.injection === true)
     },
     configResolved(config) {
-      if (config.command === 'build') {
-        if (!build?.withApp)
-          throw diagnostics.DTK0035({})
-        src = `${config.base.replace(/\/+$/, '')}${DEVTOOLS_MOUNT_PATH}embedded.js`
-      }
+      if (config.command === 'build' && !build?.withApp)
+        throw diagnostics.DTK0035({})
+      src = `${withViteBase(config.base, DEVTOOLS_MOUNT_PATH)}embedded.js`
     },
     transformIndexHtml: {
       order: 'pre',

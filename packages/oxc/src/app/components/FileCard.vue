@@ -2,12 +2,14 @@
 import DisplayFileIcon from '@vitejs/devtools-ui/components/Display/DisplayFileIcon.vue'
 import ContainerCard from '@vitejs/devtools-ui/components/Container/ContainerCard.vue'
 import type { FileData } from '../../../src/types'
+import { getLintDisplayLines } from '~/utils/lint-marker-positions'
 
 const props = defineProps<{
   file: FileData
 }>()
 
 const rpc = useRpc()
+const displayLines = computed(() => getLintDisplayLines(props.file))
 
 function handleOpenInEditor() {
   rpc.value.call('devtools-oxc:open-in-editor', props.file.filename)
@@ -26,13 +28,12 @@ function handleOpenInEditor() {
     </template>
 
     <div class="relative font-mono">
-      <div v-if="file.lines.length > 0">
+      <div v-if="displayLines.length > 0">
         <LineError
-          v-for="lineData in file.lines"
+          v-for="lineData in displayLines"
           :key="`${file.filename}-${lineData.line}`"
           :line-data="lineData"
           :filename="file.filename"
-          :source="file.source"
         />
       </div>
     </div>
