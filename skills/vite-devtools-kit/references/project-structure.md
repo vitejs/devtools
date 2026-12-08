@@ -60,6 +60,8 @@ my-devtools-plugin/
 
 ## Plugin Entry (src/node/index.ts)
 
+Alongside the required `devtools.setup` hook, use `devtools.suggestions` to offer related integrations from the dock in dev and build modes. Each entry accepts an npm package name or a `{ package, title?, icon? }` object with an optional dock label and icon (an Iconify name or a URL that resolves before the package is installed, such as an asset served by your plugin).
+
 ```ts
 /// <reference types="@vitejs/devtools-kit" />
 import type { Plugin } from 'vite'

@@ -184,7 +184,7 @@ describe('createInstallLauncher', () => {
 
     const dock = registered.get('rolldown')!
     expect(dock.launcher.status).toBe('success')
-    expect(dock.launcher.description).toContain('Restart your dev server')
+    expect(dock.launcher.description).toBe('Rolldown DevTools installed. Restart your dev server to activate it.')
     expect(dock.launcher.buttonStart).toBe('Installed')
     // "View in Terminal" (client-side) shows whenever a session is tracked.
     expect(dock.launcher.terminalSessionId).toBe('rolldown:install')
@@ -197,10 +197,13 @@ describe('createInstallLauncher', () => {
     await mount(ctx, baseOptions)
     await ctx.commands.execute('vite:devtools:install:rolldown')
 
-    expect(registered.get('rolldown')!.launcher.description).toContain('vite-devtools')
+    expect(registered.get('rolldown')!.launcher.description).toBe('Rolldown DevTools installed. Re-run `vite-devtools` to activate it.')
   })
 
-  it('throws DTK0050 and surfaces the terminal session when the install fails', async () => {
+  it.each([
+    [undefined, 'Install the package(s) manually with your package manager, then restart the dev server.'],
+    [true, 'Install the package(s) manually with your package manager, add the integration to your Vite config, then restart the dev server.'],
+  ] as const)('reports DTK0050 and the terminal session on failure (configRequired: %s)', async (configRequired, fix) => {
     const { ctx, registered, startChildProcess } = fakeCtx({ viteServer: true })
     isPackageExists.mockReturnValue(false)
     startChildProcess.mockResolvedValueOnce({
@@ -208,9 +211,13 @@ describe('createInstallLauncher', () => {
       terminate: async () => {},
     })
 
-    await mount(ctx, baseOptions)
+    await mount(ctx, { ...baseOptions, configRequired })
 
-    await expect(ctx.commands.execute('vite:devtools:install:rolldown')).rejects.toThrow(/Failed to install/)
+    await expect(ctx.commands.execute('vite:devtools:install:rolldown')).rejects.toMatchObject({
+      code: 'DTK0050',
+      message: 'Failed to install @vitejs/devtools-rolldown@^0.4.1.',
+      fix,
+    })
 
     const dock = registered.get('rolldown')!
     expect(dock.launcher.status).toBe('error')

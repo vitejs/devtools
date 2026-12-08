@@ -10,7 +10,9 @@ export const diagnostics = /* #__PURE__ */ defineDiagnostics({
   codes: {
     DTK0050: {
       why: (p: { packages: string }) => `Failed to install ${p.packages}.`,
-      fix: 'Install the package(s) manually with your package manager, then restart the dev server.',
+      fix: (p: { configRequired?: boolean }) => p.configRequired
+        ? 'Install the package(s) manually with your package manager, add the integration to your Vite config, then restart the dev server.'
+        : 'Install the package(s) manually with your package manager, then restart the dev server.',
     },
     DTK0051: {
       why: (p: { base: string }) => `Failed to serve the RPC connection meta at "${p.base}".`,

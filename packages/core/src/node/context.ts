@@ -15,6 +15,7 @@ import {
   setResolvedDevToolsConfig,
 } from './resolved-config'
 import { builtinRpcDeclarations } from './rpc'
+import { registerSuggestedIntegrations } from './suggestions'
 
 const debugSetup = createDebug('vite:devtools:context:setup')
 
@@ -169,6 +170,8 @@ export async function createDevToolsContext(
       throw diagnostics.DTK0014({ name: plugin.name, cause: error })
     }
   }
+
+  await registerSuggestedIntegrations(context, plugins)
 
   return context
 }

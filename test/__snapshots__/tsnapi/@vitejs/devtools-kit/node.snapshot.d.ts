@@ -31,6 +31,7 @@ export interface InstallLauncherOptions {
   pkg?: string;
   install: string[];
   dev?: boolean;
+  configRequired?: boolean;
 }
 export interface KitNodeContext extends DevframeHubContext {
   readonly viteConfig?: ResolvedConfig;

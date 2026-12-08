@@ -66,6 +66,29 @@ export default function myPlugin(): Plugin {
 
 `devtools.setup` runs once during Vite server initialization, when DevTools is enabled.
 
+## Suggest related integrations
+
+List related integrations in `devtools.suggestions` alongside the required `setup` hook. Use an npm package name or an object with a `package` field.
+
+```ts
+const plugin: Plugin = {
+  name: 'my-plugin',
+  devtools: {
+    suggestions: [
+      '@example/my-plugin-devtools',
+      { package: '@example/lab-devtools', title: 'Lab DevTools', icon: 'ph:flask-duotone' },
+    ],
+    setup() {
+      // Register this plugin's DevTools features here.
+    },
+  },
+}
+```
+
+The dock shows the package name and a generic package icon by default. Set `title` to change the label and `icon` to an Iconify name or a URL that resolves before the package is installed, such as an asset served by your plugin.
+
+In dev and build modes, the dock offers an install action for each suggested package that is missing; duplicate suggestions merge and built-in Vite DevTools integrations are skipped. After installing, add the integration's Vite plugin to `plugins`, then restart the dev server or re-run `vite-devtools`.
+
 ## DevTools context
 
 The `setup` function receives a `ViteDevToolsNodeContext` providing access to every DevTools API:

@@ -19,7 +19,13 @@ export interface DevToolsPluginOptions {
     dev?: DevframeCapabilities | boolean;
     build?: DevframeCapabilities | boolean;
   };
+  suggestions?: (string | DevToolsSuggestion)[];
   setup: (_: ViteDevToolsNodeContext) => void | Promise<void>;
+}
+export interface DevToolsSuggestion {
+  package: string;
+  title?: string;
+  icon?: DevframeDockEntryIcon;
 }
 export interface DevToolsViewLauncher extends DevframeViewLauncher {
   launcher: DevframeViewLauncher['launcher'] & {
