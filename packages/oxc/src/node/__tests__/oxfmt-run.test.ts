@@ -197,29 +197,111 @@ describe('oxfmtRun', () => {
       reason: 'Command exited with code 2.',
     },
   ])(
-    'rejects execution failures: $write/$exitCode/$reason',
+    'returns diagnostics for execution failures: $write/$exitCode/$reason',
     async ({ write, reason, ...result }) => {
       const cwd = await createFixture()
       vi.mocked(x).mockResolvedValue(result)
       const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-      await expect(handler({ write })).rejects.toMatchObject({
-        name: 'OXDT0007',
-        message: expect.stringContaining(reason),
-      })
-      await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        await expect(handler({ write })).resolves.toEqual({
+          exitCode: result.exitCode,
+          error: expect.stringContaining(reason),
+        })
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('[OXDT0007]'))
+        await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+      } finally {
+        errorSpy.mockRestore()
+      }
     },
   )
 
-  it('preserves process startup failures', async () => {
+  it('returns a diagnostic when the formatter cannot start', async () => {
     const cwd = await createFixture()
-    vi.mocked(x).mockRejectedValue(new Error('spawn oxfmt ENOENT'))
+    const startupError = new Error('spawn oxfmt ENOENT')
+    vi.mocked(x).mockRejectedValue(startupError)
     const { handler } = oxfmtRun.setup!({ cwd } as any)
 
-    await expect(handler({ write: false })).rejects.toMatchObject({
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(handler({ write: false })).resolves.toMatchObject({
+        error: expect.stringContaining('spawn oxfmt ENOENT'),
+      })
+      expect(errorSpy).toHaveBeenCalledWith(
+        '%s',
+        expect.stringContaining('[OXDT0007]'),
+        startupError,
+      )
+      await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('rejects a history save failure after a successful write', async () => {
+    const cwd = await createFixture()
+    await writeFile(join(cwd, '.devtools-oxc'), 'This file blocks the history directory.')
+    vi.mocked(x).mockResolvedValue({ exitCode: 0, stdout: clean, stderr: '' })
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+
+    await expect(handler({ write: true })).rejects.toMatchObject({
       name: 'OXDT0007',
-      message: expect.stringContaining('spawn oxfmt ENOENT'),
+      cause: expect.any(Error),
     })
-    await expect(listOxfmtFormatResults(cwd)).resolves.toEqual([])
+  })
+
+  it('serializes overlapping runs and keeps history timestamps distinct', async () => {
+    const cwd = await createFixture()
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>(resolve => {
+      releaseFirst = resolve
+    })
+    let calls = 0
+    vi.mocked(x).mockImplementation((() => {
+      calls++
+      if (calls === 1) {
+        return firstGate.then(() => ({ exitCode: 1, stdout: issues, stderr: '' }))
+      }
+      return Promise.resolve({ exitCode: 0, stdout: clean, stderr: '' })
+    }) as any)
+
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+    const firstRun = handler({ write: false })
+    const secondRun = handler({ write: true })
+
+    await vi.waitFor(() => expect(vi.mocked(x)).toHaveBeenCalledTimes(1))
+    expect(calls).toBe(1)
+
+    releaseFirst()
+    await expect(Promise.all([firstRun, secondRun])).resolves.toEqual([
+      { exitCode: 1 },
+      { exitCode: 0 },
+    ])
+    expect(calls).toBe(2)
+
+    const saved = await listOxfmtFormatResults(cwd)
+    expect(saved).toHaveLength(2)
+    expect(new Set(saved.map(item => item.timestamp)).size).toBe(2)
+    expect(saved.map(item => ({ mode: item.mode, status: item.status }))).toEqual([
+      { mode: 'write', status: 'clean' },
+      { mode: 'check', status: 'issues' },
+    ])
+  })
+
+  it('continues processing the queue after a history save failure', async () => {
+    const cwd = await createFixture()
+    const blockerPath = join(cwd, '.devtools-oxc')
+    await writeFile(blockerPath, 'This file blocks the history directory.')
+    vi.mocked(x).mockResolvedValue({ exitCode: 0, stdout: clean, stderr: '' })
+
+    const { handler } = oxfmtRun.setup!({ cwd } as any)
+    await expect(handler({ write: true })).rejects.toMatchObject({ name: 'OXDT0007' })
+
+    await rm(blockerPath)
+    await expect(handler({ write: false })).resolves.toEqual({ exitCode: 0 })
+    await expect(listOxfmtFormatResults(cwd)).resolves.toMatchObject([
+      { mode: 'check', status: 'clean' },
+    ])
   })
 })

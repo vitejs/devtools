@@ -3,11 +3,11 @@ import ActionButton from '@vitejs/devtools-ui/components/Action/ActionButton.vue
 import FormCheckbox from '@vitejs/devtools-ui/components/Form/FormCheckbox.vue'
 import OverlayModal from '@vitejs/devtools-ui/components/Overlay/OverlayModal.vue'
 import VisualLoading from '@vitejs/devtools-ui/components/Visual/VisualLoading.vue'
-import { ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRpc } from '#imports'
+import { formatOxfmtErrorOutput, formatRunStore } from '~/utils/format-run-state'
 
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ complete: [write: boolean] }>()
 const rpc = useRpc()
 
 type Stage = 'confirm' | 'running' | 'success' | 'error'
@@ -16,7 +16,15 @@ const write = ref(false)
 const commandLine = ref('')
 const gitDirty = ref(false)
 const errorMessage = ref('')
+const errorOutput = computed(() => formatOxfmtErrorOutput(errorMessage.value))
+let activeRunId = 0
+let isMounted = true
 let previewRequest = 0
+
+onUnmounted(() => {
+  isMounted = false
+  activeRunId = 0
+})
 
 async function loadPreview() {
   const request = ++previewRequest
@@ -24,16 +32,17 @@ async function loadPreview() {
     const preview = await rpc.value.call('devtools-oxc:oxfmt-format-preview', {
       write: write.value,
     })
-    if (request !== previewRequest) return
+    if (!isMounted || request !== previewRequest) return
     commandLine.value = preview.command
     gitDirty.value = preview.gitDirty
   } catch (error) {
-    if (request !== previewRequest) return
+    if (!isMounted || request !== previewRequest) return
     errorMessage.value = error instanceof Error ? error.message : String(error)
   }
 }
 
 watch(open, isOpen => {
+  activeRunId = 0
   if (!isOpen) return
   stage.value = 'confirm'
   write.value = false
@@ -47,23 +56,44 @@ watch(write, () => {
   if (open.value && stage.value === 'confirm') loadPreview()
 })
 
+function isActiveRun(runId: number) {
+  return isMounted && open.value && runId === activeRunId
+}
+
+function handleRunError(runId: number, writeFiles: boolean, message: string) {
+  if (!isActiveRun(runId)) {
+    formatRunStore.recordBackgroundError(runId, writeFiles, message)
+    return
+  }
+  stage.value = 'error'
+  errorMessage.value = message
+}
+
 async function confirmRun() {
+  if (stage.value === 'running') return
+  const runId = formatRunStore.nextId()
+  activeRunId = runId
+  const writeFiles = write.value
   stage.value = 'running'
   errorMessage.value = ''
   try {
-    const { exitCode } = await rpc.value.call('devtools-oxc:run-format', { write: write.value })
-    emit('complete', write.value)
-    if (!open.value) return
-    if (!write.value) {
+    const result = await rpc.value.call('devtools-oxc:run-format', {
+      write: writeFiles,
+    })
+    if (result.error) {
+      handleRunError(runId, writeFiles, result.error)
+      return
+    }
+    formatRunStore.recordCompleted(runId, writeFiles)
+    if (!isActiveRun(runId)) return
+    if (!writeFiles) {
       open.value = false
       return
     }
-    stage.value = exitCode === 0 ? 'success' : 'error'
-    if (exitCode !== 0) errorMessage.value = `Oxfmt exited with code ${exitCode}.`
+    stage.value = result.exitCode === 0 ? 'success' : 'error'
+    if (result.exitCode !== 0) errorMessage.value = `Oxfmt exited with code ${result.exitCode}.`
   } catch (error) {
-    if (!open.value) return
-    stage.value = 'error'
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    handleRunError(runId, writeFiles, error instanceof Error ? error.message : String(error))
   }
 }
 </script>
@@ -110,18 +140,49 @@ async function confirmRun() {
 
       <template v-else>
         <div
-          :class="stage === 'success' ? 'text-green' : 'text-red'"
-          class="flex gap-2 items-center"
+          :class="
+            stage === 'success'
+              ? 'border-green-500/20 bg-green-500/5 text-green-600 dark:text-green-400'
+              : 'border-red-500/20 bg-red-500/5 text-red-600 dark:text-red-400'
+          "
+          class="flex items-center gap-2 rounded-lg border px3 py2.5 text-sm font-medium"
         >
           <span
+            class="shrink-0"
             :class="stage === 'success' ? 'i-ph-check-circle-duotone' : 'i-ph-x-circle-duotone'"
           />
-          {{ stage === 'success' ? 'Formatting finished successfully.' : 'Formatting failed.' }}
+          <span>{{
+            stage === 'success' ? 'Formatting finished successfully.' : 'Formatting failed.'
+          }}</span>
         </div>
-        <p v-if="errorMessage" class="m0 op70 text-sm">{{ errorMessage }}</p>
+        <div
+          v-if="errorMessage"
+          class="flex flex-col rounded-lg border border-base bg-code of-hidden"
+        >
+          <div
+            class="flex items-center justify-between gap-2 border-b border-base px3 py1.5 font-mono text-xs op60"
+          >
+            <span>Output</span>
+            <span v-if="commandLine">{{ commandLine }}</span>
+          </div>
+          <pre
+            class="m0 p3 font-mono text-xs leading-relaxed of-auto max-h-72 text-left"
+            :class="errorOutput.multiline ? '' : 'whitespace-pre-wrap break-words'"
+          ><code>{{ errorOutput.detail }}</code></pre>
+        </div>
         <div class="flex-auto" />
-        <div class="flex justify-end">
-          <ActionButton variant="primary" @click="open = false"> Close </ActionButton>
+        <div class="flex justify-end gap-2">
+          <ActionButton :variant="stage === 'error' ? 'action' : 'primary'" @click="open = false">
+            Close
+          </ActionButton>
+          <ActionButton
+            v-if="stage === 'error'"
+            variant="primary"
+            icon="i-ph-arrow-clockwise-duotone"
+            @click="confirmRun"
+          >
+            Retry
+          </ActionButton>
         </div>
       </template>
     </div>
