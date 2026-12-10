@@ -215,7 +215,7 @@ watch(overlay, (element, previous, onCleanup) => {
   if (element) {
     const trap = createFocusTrap(element, {
       initialFocus: '#task-detail-title',
-      fallbackFocus: '#task-detail-title',
+      isolateSubtrees: true,
       delayInitialFocus: false,
       escapeDeactivates: false,
       returnFocusOnDeactivate: false,
