@@ -47,6 +47,12 @@ export interface InstallLauncherOptions {
    * @default true
    */
   dev?: boolean
+  /**
+   * Whether the integration also has to be added to the Vite config before a restart activates it.
+   *
+   * @default false
+   */
+  configRequired?: boolean
 }
 
 /** Extract the bare package name from an npm spec (`name`, `name@range`, `@scope/name@range`). */
@@ -79,6 +85,7 @@ export function createInstallLauncher(options: InstallLauncherOptions): PluginWi
     install,
     pkg = specToName(install[0] ?? title),
     dev = true,
+    configRequired = false,
   } = options
 
   const sessionId = `${id}:install`
@@ -177,7 +184,7 @@ export function createInstallLauncher(options: InstallLauncherOptions): PluginWi
             catch (error) {
               const cause = error instanceof Error ? error : new Error(String(error))
               ctx.docks.update(entry('error', { tracking: true, error: cause.message }))
-              throw diagnostics.DTK0050({ packages: missing.join(', '), cause })
+              throw diagnostics.DTK0050({ packages: missing.join(', '), configRequired, cause })
             }
           }
 
@@ -186,6 +193,9 @@ export function createInstallLauncher(options: InstallLauncherOptions): PluginWi
           const restartHint = ctx.viteServer
             ? 'Restart your dev server to activate it.'
             : 'Re-run `vite-devtools` to activate it.'
+          const nextStep = configRequired
+            ? `Add it to your Vite config and ${ctx.viteServer ? 'restart the dev server' : 're-run `vite-devtools`'}.`
+            : restartHint
 
           ctx.docks.update(entry('success', {
             // Keep the session link once an install actually ran, so "View in
@@ -193,7 +203,7 @@ export function createInstallLauncher(options: InstallLauncherOptions): PluginWi
             // has no session to show.
             tracking: Boolean(session),
             progress: session ? 'Installed' : undefined,
-            description: `${label} installed. ${restartHint}`,
+            description: `${label} installed. ${nextStep}`,
             // Re-click is idempotent: the packages are present now, so the
             // command installs nothing and just re-affirms the message.
             buttonStart: 'Installed',

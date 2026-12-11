@@ -39,7 +39,7 @@ interface BuiltinLauncherIntegration {
 // mounted; when absent, a discovery/install launcher is shown in its place.
 // The dynamic imports are intentionally untyped (`@ts-ignore`) so core carries
 // no compile-time dependency on these optional packages.
-const BUILTIN_LAUNCHER_INTEGRATIONS: BuiltinLauncherIntegration[] = [
+export const BUILTIN_LAUNCHER_INTEGRATIONS: BuiltinLauncherIntegration[] = [
   {
     id: 'rolldown',
     pkg: '@vitejs/devtools-rolldown',
