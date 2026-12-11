@@ -5,50 +5,50 @@ type DetectionStatus = 'checking' | 'detected' | 'vite-detected' | 'not-detected
 
 interface StatusContent {
   description: string
+  icon: string
   label: string
-  tone: 'ready' | 'active' | 'muted'
 }
 
 const STATUS_CONTENT: Record<DetectionStatus, StatusContent> = {
   'checking': {
     label: 'Checking',
-    description: 'Checking current page\u2026',
-    tone: 'muted',
+    description: 'Looking for a Vite app\u2026',
+    icon: 'i-ph-circle-notch-bold op65 motion-safe:animate-spin',
   },
   'detected': {
     label: 'Ready',
     description: 'Open DevTools and select the Vite tab.',
-    tone: 'ready',
+    icon: 'i-ph-check-circle-fill status-ready',
   },
   'vite-detected': {
-    label: 'Vite app detected',
+    label: 'Vite detected',
     description: 'Enable Vite DevTools to inspect this app.',
-    tone: 'active',
+    icon: 'i-ph-plug-fill color-active',
   },
   'not-detected': {
     label: 'Not detected',
-    description: 'Open an app running on the Vite dev server.',
-    tone: 'muted',
+    description: 'No Vite dev server on this page.',
+    icon: 'i-ph-circle-dashed-bold op65',
   },
   'restricted': {
     label: 'Restricted',
-    description: 'Chrome doesn\u2019t allow extensions to inspect this page.',
-    tone: 'muted',
+    description: 'Chrome blocks extensions on this page.',
+    icon: 'i-ph-shield-slash-fill op65',
   },
   'error': {
     label: 'Unavailable',
     description: 'Refresh the page and try again.',
-    tone: 'muted',
+    icon: 'i-ph-warning-circle-fill op65',
   },
 }
 
+const resources = [
+  { label: 'Docs', href: 'https://devtools.vite.dev/' },
+  { label: 'GitHub', href: 'https://github.com/vitejs/devtools' },
+]
+
 const status = ref<DetectionStatus>('checking')
 const statusContent = computed(() => STATUS_CONTENT[status.value])
-const statusBadgeClass = computed(() => ({
-  'status-ready': statusContent.value.tone === 'ready',
-  'bg-active color-active': statusContent.value.tone === 'active',
-  'bg-active color-base': statusContent.value.tone === 'muted',
-}))
 const logoUrl = chrome.runtime.getURL('icons/48.png')
 
 onMounted(async () => {
@@ -68,50 +68,33 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="w-80 bg-base font-sans color-base">
-    <header class="flex items-center px-3.5 pb-3 pt-3.5">
-      <img :src="logoUrl" alt="" class="h-6 w-6" width="24" height="24">
-      <h1 class="m-0 ml-2 text-sm font-600 leading-5">
-        Vite DevTools
-      </h1>
-
-      <span
-        class="ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-600 leading-none"
-        :class="statusBadgeClass"
-      >
-        <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+  <main class="w-80 bg-base font-sans color-base antialiased">
+    <header class="flex items-center justify-between gap-2 border-b border-base px-4 py-3.5">
+      <h1 class="m-0 flex items-center gap-2.5 whitespace-nowrap text-15px font-600 leading-5">
+        <span :class="statusContent.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
         {{ statusContent.label }}
+      </h1>
+      <span class="inline-flex shrink-0 items-center gap-1.25 whitespace-nowrap rounded-full bg-active py-1 pl-2 pr-2.5 text-xs font-500 leading-4">
+        <img :src="logoUrl" alt="" width="14" height="14">
+        <span class="op70">Vite DevTools</span>
       </span>
     </header>
 
-    <section
-      class="px-3.5 pb-4 pt-1"
-      role="status"
-      aria-live="polite"
-    >
-      <p class="m-0 text-xs leading-4.5 op55">
-        {{ statusContent.description }}
-      </p>
-    </section>
+    <p class="m-0 px-4 py-3.5 text-13px leading-5 op75" role="status" aria-live="polite">
+      {{ statusContent.description }}
+    </p>
 
-    <nav class="flex justify-end gap-3 border-t border-base px-3.5 py-2.5" aria-label="Resources">
+    <nav class="grid grid-cols-2 gap-2 px-3 pb-3" aria-label="Resources">
       <a
-        href="https://devtools.vite.dev/"
+        v-for="resource in resources"
+        :key="resource.href"
+        :href="resource.href"
         target="_blank"
         rel="noreferrer"
-        class="flex items-center gap-1.5 rounded color-base no-underline op55 outline-none transition hover:op100 focus-visible:ring-2 focus-visible:ring-primary-500/40"
+        class="h-7 flex items-center justify-center gap-1.25 rounded-lg bg-secondary text-13px font-500 leading-4.5 no-underline op85 outline-none hover:op100 focus-visible:op100 focus-visible:ring-2 focus-visible:ring-primary-500"
       >
-        <span class="i-ph-book-open-text h-3.5 w-3.5" aria-hidden="true" />
-        <span class="text-xs">Docs</span>
-      </a>
-      <a
-        href="https://github.com/vitejs/devtools"
-        target="_blank"
-        rel="noreferrer"
-        class="flex items-center gap-1.5 rounded color-base no-underline op55 outline-none transition hover:op100 focus-visible:ring-2 focus-visible:ring-primary-500/40"
-      >
-        <span class="i-ph-github-logo h-3.5 w-3.5" aria-hidden="true" />
-        <span class="text-xs">GitHub</span>
+        {{ resource.label }}
+        <span class="i-ph-arrow-up-right h-3.5 w-3.5 op65" aria-hidden="true" />
       </a>
     </nav>
   </main>
