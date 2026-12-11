@@ -13,7 +13,8 @@ if (!isTaskInGraph)
 </script>
 
 <template>
-  <VDropdown placement="bottom-start">
+  <!-- @vue-expect-error floating-vue 5.4 types the supported container selector as Date. -->
+  <VDropdown container="#task-detail-dialog" placement="bottom-start">
     <FlowmapNode class-node-outer="border-dashed">
       <template #inner>
         <button class="flex items-center gap1 text-sm px3 py1" :class="direction === 'dependencies' ? 'text-orange' : 'text-blue'">
