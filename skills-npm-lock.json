@@ -13,7 +13,7 @@
     },
     "tsdown": {
       "package": "tsdown",
-      "version": "0.23.7",
+      "version": "0.23.10",
       "skillPath": "skills/tsdown/SKILL.md"
     }
   }
