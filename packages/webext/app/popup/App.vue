@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BannerViteDevTools from '@vitejs/devtools-ui/components/Banner/BannerViteDevTools'
 import { computed, onMounted, ref } from 'vue'
 
 type DetectionStatus = 'checking' | 'detected' | 'vite-detected' | 'not-detected' | 'restricted' | 'error'
@@ -49,7 +50,6 @@ const resources = [
 
 const status = ref<DetectionStatus>('checking')
 const statusContent = computed(() => STATUS_CONTENT[status.value])
-const logoUrl = chrome.runtime.getURL('icons/48.png')
 
 onMounted(async () => {
   try {
@@ -74,9 +74,8 @@ onMounted(async () => {
         <span :class="statusContent.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
         {{ statusContent.label }}
       </h1>
-      <span class="inline-flex shrink-0 items-center gap-1.25 whitespace-nowrap rounded-full bg-active py-1 pl-2 pr-2.5 text-xs font-500 leading-4">
-        <img :src="logoUrl" alt="" width="14" height="14">
-        <span class="op70">Vite DevTools</span>
+      <span class="flex h-6 items-center">
+        <BannerViteDevTools class="wordmark" role="img" aria-label="Vite DevTools" />
       </span>
     </header>
 
@@ -99,3 +98,12 @@ onMounted(async () => {
     </nav>
   </main>
 </template>
+
+<style scoped>
+.wordmark.banner-devtools {
+  height: 10px;
+  width: auto;
+  color: currentColor;
+  opacity: 0.78;
+}
+</style>
