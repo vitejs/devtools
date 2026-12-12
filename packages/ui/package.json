@@ -42,6 +42,7 @@
     },
     "./styles/floating-vue.css": "./src/styles/floating-vue.css",
     "./styles/global.css": "./src/styles/global.css",
+    "./components/*.vue": "./src/components/*.vue",
     "./components/*": {
       "types": "./src/components/*.vue",
       "import": "./src/components/*.vue"

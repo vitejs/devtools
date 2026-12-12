@@ -11,7 +11,7 @@ export default defineConfig({
   shortcuts: [
     ...sharedShortcuts,
     {
-      'status-ready': 'bg-green-500/10 color-green-600 dark:color-green-400',
+      'status-ready': 'color-green-600 dark:color-green-400',
     },
   ],
   transformers: [
