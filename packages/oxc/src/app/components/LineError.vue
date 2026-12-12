@@ -64,17 +64,23 @@ function severityClass(severity: string | undefined) {
           </div>
 
           <div class="flex relative" :style="{ minHeight: `${errorHeight}px`, top: '-10px' }">
-            <a
+            <div
               v-for="({ label, message }, labelIndex) in lineData.markers"
               :key="labelIndex"
-              target="_blank"
-              :href="message.url"
-              class="absolute whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
-              group
+              class="absolute"
               :style="markerStyle(label)"
             >
               <VTooltip :delay="{ show: 100, hide: 200 }" :popper-triggers="['hover']">
-                <div>
+                <component
+                  :is="message.url ? 'a' : 'div'"
+                  v-bind="
+                    message.url
+                      ? { href: message.url, target: '_blank' }
+                      : { 'tabindex': 0, 'role': 'note', 'aria-label': message.message }
+                  "
+                  class="block whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+                  group
+                >
                   <div class="marker-underline" aria-hidden="true" />
                   <div
                     v-if="labelIndex < lineData.markers.length - 1"
@@ -93,7 +99,7 @@ function severityClass(severity: string | undefined) {
                       {{ message.code }}
                     </div>
                   </div>
-                </div>
+                </component>
                 <template #popper>
                   <div class="max-w-sm">
                     <ErrorTooltip
@@ -105,7 +111,7 @@ function severityClass(severity: string | undefined) {
                   </div>
                 </template>
               </VTooltip>
-            </a>
+            </div>
           </div>
         </div>
       </div>
