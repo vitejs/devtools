@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import BannerViteDevTools from '@vitejs/devtools-ui/components/Banner/BannerViteDevTools'
+import BannerViteDevTools from '@vitejs/devtools-ui/components/Banner/BannerViteDevTools.vue'
 import { computed, onMounted, ref } from 'vue'
 
 type DetectionStatus = 'checking' | 'detected' | 'vite-detected' | 'not-detected' | 'restricted' | 'error'
@@ -75,7 +75,7 @@ onMounted(async () => {
         {{ statusContent.label }}
       </h1>
       <span class="flex h-6 items-center">
-        <BannerViteDevTools class="wordmark" role="img" aria-label="Vite DevTools" />
+        <BannerViteDevTools class="!h-10px !color-inherit op78" role="img" aria-label="Vite DevTools" />
       </span>
     </header>
 
@@ -98,12 +98,3 @@ onMounted(async () => {
     </nav>
   </main>
 </template>
-
-<style scoped>
-.wordmark.banner-devtools {
-  height: 10px;
-  width: auto;
-  color: currentColor;
-  opacity: 0.78;
-}
-</style>
