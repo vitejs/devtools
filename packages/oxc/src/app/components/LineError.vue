@@ -43,6 +43,20 @@ function markerStyle(label: Label) {
   }
 }
 
+function onMarkerBlur(event: FocusEvent) {
+  const { target, relatedTarget } = event
+  if (!(target instanceof HTMLElement)) return
+
+  const id = target.getAttribute('aria-describedby')
+  const tooltip = id && target.ownerDocument.getElementById(id)
+  if (!tooltip || !tooltip.matches(':hover')) return
+
+  // Let mouseleave close the tooltip when a press inside it moves focus off the marker.
+  if (!relatedTarget || (relatedTarget instanceof Node && tooltip.contains(relatedTarget))) {
+    event.stopPropagation()
+  }
+}
+
 function severityClass(severity: string | undefined) {
   if (severity === 'error') {
     return 'text-red-300 group-hover:text-red-600 dark:text-red-800 dark:group-hover:text-red-500'
@@ -69,6 +83,7 @@ function severityClass(severity: string | undefined) {
               :key="labelIndex"
               class="absolute"
               :style="markerStyle(label)"
+              @blur.capture="onMarkerBlur"
             >
               <VTooltip :delay="{ show: 100, hide: 200 }" :popper-triggers="['hover']">
                 <component
