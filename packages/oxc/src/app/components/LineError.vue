@@ -43,6 +43,20 @@ function markerStyle(label: Label) {
   }
 }
 
+function onMarkerBlur(event: FocusEvent) {
+  const { target, relatedTarget } = event
+  if (!(target instanceof HTMLElement)) return
+
+  const id = target.getAttribute('aria-describedby')
+  const tooltip = id && target.ownerDocument.getElementById(id)
+  if (!tooltip || !tooltip.matches(':hover')) return
+
+  // Let mouseleave close the tooltip when a press inside it moves focus off the marker.
+  if (!relatedTarget || (relatedTarget instanceof Node && tooltip.contains(relatedTarget))) {
+    event.stopPropagation()
+  }
+}
+
 function severityClass(severity: string | undefined) {
   if (severity === 'error') {
     return 'text-red-300 group-hover:text-red-600 dark:text-red-800 dark:group-hover:text-red-500'
@@ -64,17 +78,24 @@ function severityClass(severity: string | undefined) {
           </div>
 
           <div class="flex relative" :style="{ minHeight: `${errorHeight}px`, top: '-10px' }">
-            <a
+            <div
               v-for="({ label, message }, labelIndex) in lineData.markers"
               :key="labelIndex"
-              target="_blank"
-              :href="message.url"
-              class="absolute whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
-              group
+              class="absolute"
               :style="markerStyle(label)"
+              @blur.capture="onMarkerBlur"
             >
               <VTooltip :delay="{ show: 100, hide: 200 }" :popper-triggers="['hover']">
-                <div>
+                <component
+                  :is="message.url ? 'a' : 'div'"
+                  v-bind="
+                    message.url
+                      ? { href: message.url, target: '_blank' }
+                      : { 'tabindex': 0, 'role': 'note', 'aria-label': message.message }
+                  "
+                  class="block whitespace-pre text-neutral-300 dark:text-neutral-600 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+                  group
+                >
                   <div class="marker-underline" aria-hidden="true" />
                   <div
                     v-if="labelIndex < lineData.markers.length - 1"
@@ -93,7 +114,7 @@ function severityClass(severity: string | undefined) {
                       {{ message.code }}
                     </div>
                   </div>
-                </div>
+                </component>
                 <template #popper>
                   <div class="max-w-sm">
                     <ErrorTooltip
@@ -105,7 +126,7 @@ function severityClass(severity: string | undefined) {
                   </div>
                 </template>
               </VTooltip>
-            </a>
+            </div>
           </div>
         </div>
       </div>
