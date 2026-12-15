@@ -65,7 +65,7 @@ describe('devToolsServer under a Vite base', () => {
       {
         "clientModuleResolution": "/foo/@id/{specifier}",
         "sse": {
-          "path": "/__devtools/__sse",
+          "path": "__sse",
         },
         "websocket": {
           "path": "/__devtools/__ws",

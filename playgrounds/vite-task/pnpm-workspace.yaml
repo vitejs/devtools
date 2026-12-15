@@ -5,5 +5,5 @@ packages:
 # Mirrors the root catalog for editor and lint resolution.
 catalogs:
   build:
-    vite: ^8.3.8
+    vite: ^8.4.3
     vite-plus: 1.6.0

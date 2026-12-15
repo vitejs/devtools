@@ -39,7 +39,7 @@ overrides:
   chokidar: 'catalog:devtools'
   compression: ^1.8.2
   cross-spawn@7: ^7.1.2
-  devframe: &devframe ^1.4.0
+  devframe: &devframe ^1.5.0
   # Keep the whole devframe family on one lockstep version. @nuxt/devtools
   # still pins @devframes/*@^0.9, so without these the plugins it drags in
   # bind against devframe 0.10 and crash on APIs 0.10 removed.
@@ -66,7 +66,7 @@ overrides:
   nuxt: *nuxt
   semver: 'catalog:resolutions'
   shiki: &shiki ^4.6.1
-  storybook: &storybook ^11.0.4
+  storybook: &storybook ^11.0.5
   twoslash: 'catalog:docs'
   unocss: &unocss ^66.14.0
   vite: 'catalog:build'
@@ -89,15 +89,15 @@ catalogs:
     '@vueuse/nuxt': &vueuse ^15.1.0
     archiver: ^8.0.0
     esbuild: ^0.28.2
-    magic-string: ^1.4.5
+    magic-string: ^1.5.0
     nuxt: *nuxt
     tsdown: ^0.23.10
-    tsx: ^4.23.15
+    tsx: ^4.23.16
     turbo: ^2.11.14
     unocss: *unocss
     unplugin-vue: ^8.0.1
     unrun: ^0.3.1
-    vite: ^8.4.2
+    vite: ^8.4.3
     vite-plus: 1.6.0 # Keep in sync with playgrounds/vite-task/pnpm-workspace.yaml.
   deps:
     '@devframes/agentic': *devframe
@@ -121,7 +121,7 @@ catalogs:
     devframe: *devframe
     diff: ^9.0.0
     envinfo: ^7.21.0
-    h3: ^2.1.0
+    h3: ^2.1.1
     local-pkg: ^2.0.0
     mrmime: ^2.0.1
     nostics: ^1.4.0
@@ -139,17 +139,17 @@ catalogs:
     '@antfu/eslint-config': 9.5.1
     '@nuxt/devtools': *nuxt-devtools
     '@nuxt/eslint': ^1.17.0
-    '@typescript-eslint/utils': ^8.75.0
+    '@typescript-eslint/utils': ^8.76.0
     '@unocss/eslint-config': *unocss
     '@unocss/preset-web-fonts': *unocss
     axe-core: ^4.14.1
     bumpp: ^12.3.0
     chokidar: ^6.0.1
-    eslint: ^10.16.0
-    knip: ^6.55.0
+    eslint: ^10.17.0
+    knip: ^6.56.0
     nano-staged: ^1.0.2
-    oxfmt: ^0.82.0
-    oxlint: ^1.97.0
+    oxfmt: ^0.83.0
+    oxlint: ^1.98.0
     prompts: ^2.4.2
     serve: ^14.2.8
     simple-git-hooks: ^2.14.0
@@ -169,7 +169,7 @@ catalogs:
     vitepress-plugin-mermaid: ^2.0.17
   frontend:
     '@floating-ui/dom': ^1.8.0
-    '@humanwhocodes/momoa': ^3.3.15
+    '@humanwhocodes/momoa': ^3.3.16
     '@json-render/core': ^0.24.0
     '@json-render/vue': ^0.24.0
     '@vueuse/components': *vueuse
@@ -195,7 +195,7 @@ catalogs:
     theme-vitesse: ^1.0.0
     ua-parser-modern: ^0.1.1
     vite-hot-client: ^2.2.0
-    vue-router: ^5.7.0
+    vue-router: ^5.7.1
     vue-virtual-scroller: ^3.0.5
   icons:
     '@iconify-json/carbon': ^1.2.30
@@ -204,18 +204,18 @@ catalogs:
     '@iconify-json/fluent': ^1.2.63
     '@iconify-json/fluent-emoji-flat': ^1.2.6
     '@iconify-json/logos': ^1.2.21
-    '@iconify-json/lucide': ^1.2.165
+    '@iconify-json/lucide': ^1.2.166
     '@iconify-json/material-icon-theme': ^1.2.78
     '@iconify-json/octicon': ^1.2.41
     '@iconify-json/ph': ^1.2.2
     '@iconify-json/radix-icons': ^1.2.6
     '@iconify-json/ri': ^1.2.10
-    '@iconify-json/simple-icons': ^1.2.106
+    '@iconify-json/simple-icons': ^1.2.107
     '@iconify-json/svg-spinners': ^1.2.4
     '@iconify-json/system-uicons': ^1.2.4
-    '@iconify-json/tabler': ^1.2.50
+    '@iconify-json/tabler': ^1.2.51
     '@iconify-json/twemoji': ^1.2.5
-    '@iconify-json/vscode-icons': ^1.2.105
+    '@iconify-json/vscode-icons': ^1.2.106
   inlined:
     '@antfu/utils': ^9.3.0
     '@clack/prompts': ^1.9.0
@@ -241,6 +241,6 @@ catalogs:
     '@types/envinfo': ^7.8.4
     '@types/picomatch': ^4.0.3
     '@types/prompts': ^2.4.9
-    '@types/react': ^19.3.3
+    '@types/react': ^19.3.4
     '@types/react-dom': ^19.3.0
     '@types/ws': ^8.18.2
