@@ -199,6 +199,7 @@ onMounted(() => {
             :disabled="isGraphNodeToggling"
             :class="{ 'op50 cursor-not-allowed': isGraphNodeToggling, 'hover:bg-active': !isGraphNodeToggling }"
             title="Expand All"
+            aria-label="Expand All"
             @click="expandAll()"
           >
             <div class="i-ph-arrows-out-simple-duotone" />
@@ -209,6 +210,7 @@ onMounted(() => {
             :disabled="isGraphNodeToggling"
             :class="{ 'op50 cursor-not-allowed': isGraphNodeToggling, 'hover:bg-active': !isGraphNodeToggling }"
             title="Collapse All"
+            aria-label="Collapse All"
             @click="collapseAll()"
           >
             <div class="i-ph-arrows-in-simple-duotone" />
@@ -222,6 +224,7 @@ onMounted(() => {
           :disabled="scale >= ZOOM_MAX"
           class="w-10 h-10 rounded-full hover:bg-active op-fade hover:op100 disabled:op20 disabled:bg-none disabled:cursor-not-allowed flex items-center justify-center"
           title="Zoom In (Ctrl + =)"
+          aria-label="Zoom In"
           @click="zoomIn()"
         >
           <div class="i-ph-magnifying-glass-plus-duotone" />
@@ -231,6 +234,7 @@ onMounted(() => {
           :disabled="scale <= ZOOM_MIN"
           class="w-10 h-10 rounded-full hover:bg-active op-fade hover:op100 disabled:op20 disabled:bg-none disabled:cursor-not-allowed flex items-center justify-center"
           title="Zoom Out (Ctrl + -)"
+          aria-label="Zoom Out"
           @click="zoomOut()"
         >
           <div class="i-ph-magnifying-glass-minus-duotone" />
