@@ -1,6 +1,6 @@
 import type { RolldownChunkInfo } from '../../shared/types'
 
-// initial chunks = user-defined entry chunk (initial entry chunk) + user-defined entry chunk's imports (initial common chunk)
+// initial chunks = user-defined entry chunk (initial entry chunk) + user-defined entry chunk's imports (initial common chunk), excluding dynamic imports
 export function getInitialChunkIds(chunks: RolldownChunkInfo[]) {
   const chunkMap = new Map(chunks.map(chunk => [chunk.chunk_id, chunk]))
   const entryChunkIds = chunks.filter(chunk => !!chunk.is_user_defined_entry).map(chunk => chunk.chunk_id)
@@ -18,6 +18,8 @@ export function getInitialChunkIds(chunks: RolldownChunkInfo[]) {
     const chunk = chunkMap.get(chunkId)
     if (chunk?.imports) {
       for (const _import of chunk.imports) {
+        if (_import.kind !== 'import-statement')
+          continue
         if (!initialChunkIds.has(_import.chunk_id)) {
           initialChunkIds.add(_import.chunk_id)
           queue.push(_import.chunk_id)
