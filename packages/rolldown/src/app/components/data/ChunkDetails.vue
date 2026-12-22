@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ModuleListItem, RolldownChunkImport, RolldownChunkInfo, SessionContext } from '~~/shared/types'
 import DisplayBadge from '@vitejs/devtools-ui/components/Display/DisplayBadge.vue'
+import DisplayDuration from '@vitejs/devtools-ui/components/Display/DisplayDuration.vue'
+import DisplayPluginName from '@vitejs/devtools-ui/components/Display/DisplayPluginName.vue'
 import { useAsyncState } from '@vueuse/core'
 import { computed } from 'vue'
 import { useRoute } from '#app/composables/router'
@@ -161,6 +163,32 @@ const importers = computed((): RolldownChunkImport[] => {
         >
           <AssetsBaseInfo :asset="{ ...chunk.asset!, type: 'asset' }" />
         </NuxtLink>
+      </details>
+
+      <details v-if="chunk.render_chunk_calls?.length" open="true">
+        <summary class="op50">
+          Render Chunk ({{ chunk.render_chunk_calls.length }})
+        </summary>
+        <div class="flex flex-col gap-1 mt2">
+          <div
+            v-for="call in chunk.render_chunk_calls" :key="call.id"
+            class="flex flex-wrap gap-2 items-center border border-base rounded px2 py1 text-sm"
+          >
+            <DisplayPluginName :name="call.plugin_name" class="break-all" />
+            <DisplayBadge v-if="call.unchanged" text="unchanged" />
+            <div class="ml-auto flex gap-2 items-center ws-nowrap">
+              <DisplayDuration
+                :duration="call.duration"
+                title="Wall time includes waiting and may overlap with hooks for other chunks."
+              />
+              <DisplayFileSizeBadge v-if="call.source_code_size" :bytes="call.source_code_size" />
+              <span v-else>0 B</span>
+              <span class="op50">→</span>
+              <DisplayFileSizeBadge v-if="call.transformed_code_size" :bytes="call.transformed_code_size" />
+              <span v-else>0 B</span>
+            </div>
+          </div>
+        </div>
       </details>
 
       <details open="true">

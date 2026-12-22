@@ -41,6 +41,7 @@ function handleClose() {
         <div class="absolute left-0 top-1/2 translate-x--1/2 translate-y--1/2 bg-#DFDFDF dark:bg-#313131 h-10 w-2 rounded-full z-10 cursor-col-resize" />
         <ModuleFlowDetails
           :selected="selected"
+          :chunks="info.chunks"
           :session="session"
           @close="handleClose"
         />

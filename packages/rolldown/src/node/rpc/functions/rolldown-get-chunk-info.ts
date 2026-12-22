@@ -22,9 +22,15 @@ export const rolldownGetChunkInfo = defineRpcFunction({
     return {
       handler: async ({ session, id }: { session: string, id: number }) => {
         const reader = await manager.loadAssetSession(session)
-        const chunk = reader.manager.chunks.get(id)!
-        chunk.asset = reader.manager.chunkAssetMap.get(chunk.chunk_id)
-        return chunk
+        const chunk = reader.manager.chunks.get(id)
+        if (!chunk)
+          return undefined
+
+        return {
+          ...chunk,
+          asset: reader.manager.chunkAssetMap.get(id),
+          render_chunk_calls: await reader.readRenderChunkCalls(id),
+        }
       },
     }
   },

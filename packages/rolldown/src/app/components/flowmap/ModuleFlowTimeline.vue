@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ModuleInfo, RolldownModuleFlowNode, RolldownModuleNoChanges, RolldownModuleNoChangesHide, RolldownModuleTransformInfo, SessionContext } from '~~/shared/types'
+import type { ModuleInfo, RolldownModuleFlowNode, RolldownModuleNoChanges, RolldownModuleNoChangesHide, SessionContext } from '~~/shared/types'
 import { Menu as VMenu } from 'floating-vue'
 import { computed, toRefs } from 'vue'
 import { settingsRefs } from '~/state/settings'
@@ -20,98 +20,71 @@ const { info } = toRefs(props)
 const {
   flowShowAllTransforms,
   flowShowAllLoads,
+  flowShowAllRenderChunks,
   flowExpandTransforms,
   flowExpandLoads,
   flowExpandResolveId,
   flowExpandChunks,
+  flowExpandRenderChunks,
   flowExpandAssets,
 } = settingsRefs
 
-const resolveIds = computed(() => info?.value?.resolve_ids ?? [])
+function collapseUnchanged<T extends { type: string, duration: number }>(
+  calls: T[],
+  showAll: boolean,
+  isUnchanged: (call: T) => boolean,
+): (T | RolldownModuleNoChanges | RolldownModuleNoChangesHide)[] {
+  const unchanged = calls.filter(isUnchanged)
+  if (!unchanged.length)
+    return calls
 
-const transforms = computed((): (RolldownModuleNoChanges | RolldownModuleNoChangesHide | RolldownModuleTransformInfo)[] => {
-  const unchanged = info?.value?.transforms?.filter(t => t.content_from === t.content_to)
-  const changed = info?.value?.transforms?.filter(t => t.content_from !== t.content_to)
-
-  if (flowShowAllTransforms.value && !unchanged?.length)
-    return info?.value?.transforms ?? []
-
-  if (flowShowAllTransforms.value && unchanged?.length) {
-    return [
-      ...(info.value.transforms ?? []),
-      {
-        type: 'no_changes_hide',
-        id: 'no_changes_hide',
-        count: unchanged?.length ?? 0,
-        duration: unchanged?.reduce((acc, t) => acc + t.duration, 0) ?? 0,
-      } satisfies RolldownModuleNoChangesHide,
-    ]
+  const type = showAll ? 'no_changes_hide' : 'no_changes_collapsed'
+  const summary: RolldownModuleNoChanges | RolldownModuleNoChangesHide = {
+    type,
+    id: type,
+    count: unchanged.length,
+    // Wall times from different chunks can overlap.
+    duration: unchanged[0]!.type === 'render_chunk' ? undefined : unchanged.reduce((sum, call) => sum + call.duration, 0),
   }
+  return showAll ? [...calls, summary] : [summary, ...calls.filter(call => !isUnchanged(call))]
+}
 
-  if (!unchanged?.length)
-    return changed ?? []
+const resolveIds = computed(() => info.value.resolve_ids)
+const loads = computed(() => collapseUnchanged(info.value.loads, flowShowAllLoads.value, call => !call.content))
+const transforms = computed(() => collapseUnchanged(info.value.transforms, flowShowAllTransforms.value, call => call.content_from === call.content_to))
 
-  return [
-    {
-      type: 'no_changes_collapsed',
-      id: 'no_changes_collapsed',
-      count: unchanged?.length ?? 0,
-      duration: unchanged?.reduce((acc, t) => acc + t.duration, 0) ?? 0,
-    } satisfies RolldownModuleNoChanges,
-    ...(changed ?? []),
-  ]
-})
-
-const loads = computed(() => {
-  const unchanged = info?.value?.loads?.filter(l => !l.content)
-  const changed = info?.value?.loads?.filter(l => l.content)
-
-  if (flowShowAllLoads.value && !unchanged?.length)
-    return info?.value?.loads ?? []
-
-  if (flowShowAllLoads.value && unchanged?.length) {
-    return [
-      ...(info.value.loads ?? []),
-      {
-        type: 'no_changes_hide',
-        id: 'no_changes_hide',
-        count: unchanged?.length ?? 0,
-        duration: unchanged?.reduce((acc, t) => acc + t.duration, 0) ?? 0,
-      } satisfies RolldownModuleNoChangesHide,
-    ]
-  }
-
-  if (!unchanged?.length)
-    return changed ?? []
-
-  return [
-    {
-      type: 'no_changes_collapsed',
-      id: 'no_changes_collapsed',
-      count: unchanged?.length ?? 0,
-      duration: unchanged?.reduce((acc, t) => acc + t.duration, 0) ?? 0,
-    } satisfies RolldownModuleNoChanges,
-    ...(changed ?? []),
-  ]
-})
+const renderChunkCalls = computed(() => info.value.chunks.flatMap(chunk =>
+  (chunk.render_chunk_calls ?? []).map(call => ({ ...call, type: 'render_chunk' as const, chunk_id: chunk.chunk_id })),
+))
+const renderChunks = computed(() => collapseUnchanged(renderChunkCalls.value, flowShowAllRenderChunks.value, call => call.unchanged))
 
 const nodes = computed<RolldownModuleFlowNode[]>(() => [
   ...resolveIds.value,
   ...loads.value,
   ...transforms.value,
   ...info.value.chunks,
+  ...renderChunks.value,
   ...info.value.assets,
 ])
 
+const selectedIndex = computed(() => {
+  const selected = props.selected
+  if (!selected)
+    return -1
+  if (selected.type === 'render_chunk')
+    return nodes.value.findIndex(node => node.type === 'render_chunk' && node.id === selected.id && node.chunk_id === selected.chunk_id)
+  return nodes.value.indexOf(selected)
+})
+
 function isSelectedAncestor(node?: RolldownModuleFlowNode) {
-  if (!props.selected || !node)
+  if (!node || selectedIndex.value < 0)
     return false
-  const indexSelected = nodes.value.indexOf(props.selected)
-  const indexNode = nodes.value.indexOf(node)
-  if (indexSelected >= indexNode)
-    return true
-  return false
+  const index = nodes.value.indexOf(node)
+  return index >= 0 && index <= selectedIndex.value
 }
+
+const firstTransform = computed(() => transforms.value[0] ?? info.value.chunks[0] ?? info.value.assets[0])
+const firstLoad = computed(() => loads.value[0] ?? firstTransform.value)
 
 function handleSelect(value: RolldownModuleFlowNode | null) {
   emit('select', value)
@@ -201,8 +174,8 @@ function handleSelect(value: RolldownModuleFlowNode | null) {
       v-model:expanded="flowExpandResolveId"
       :expandable="resolveIds.length > 0"
       :class-root-node="resolveIds.length === 0 ? 'border-dashed' : ''"
-      :active-start="isSelectedAncestor(resolveIds[0] || loads[0])"
-      :active-end="isSelectedAncestor(loads[0])"
+      :active-start="isSelectedAncestor(resolveIds[0] ?? firstLoad)"
+      :active-end="isSelectedAncestor(firstLoad)"
     >
       <template #node>
         <div class="i-ph-magnifying-glass-duotone" /> Resolve Id
@@ -227,8 +200,8 @@ function handleSelect(value: RolldownModuleFlowNode | null) {
       v-model:expanded="flowExpandLoads"
       :expandable="loads.length > 0"
       :class-root-node="loads.length === 0 ? 'border-dashed' : ''"
-      :active-start="isSelectedAncestor(loads[0])"
-      :active-end="isSelectedAncestor(transforms[0])"
+      :active-start="isSelectedAncestor(firstLoad)"
+      :active-end="isSelectedAncestor(firstTransform)"
     >
       <template #node>
         <div class="i-ph-upload-simple-duotone" /> Load
@@ -254,7 +227,7 @@ function handleSelect(value: RolldownModuleFlowNode | null) {
       v-model:expanded="flowExpandTransforms"
       :expandable="transforms.length > 0"
       :class-root-node="transforms.length === 0 ? 'border-dashed' : ''"
-      :active-start="isSelectedAncestor(transforms[0])"
+      :active-start="isSelectedAncestor(firstTransform)"
       :active-end="isSelectedAncestor(info.chunks[0] || transforms.at(-1))"
     >
       <template #node>
@@ -284,7 +257,7 @@ function handleSelect(value: RolldownModuleFlowNode | null) {
       :expandable="info.chunks.length > 0"
       :class-root-node="info.chunks.length === 0 ? 'border-dashed' : ''"
       :active-start="isSelectedAncestor(info.chunks[0])"
-      :active-end="isSelectedAncestor(info.chunks.at(-1))"
+      :active-end="isSelectedAncestor(renderChunks[0] ?? info.chunks.at(-1))"
       class="pl6 pt4"
     >
       <template #node>
@@ -303,11 +276,32 @@ function handleSelect(value: RolldownModuleFlowNode | null) {
       </template>
     </FlowmapExpandable>
 
-    <!-- <FlowmapNode :lines="{ top: true, bottom: true }" pl6 pt4>
-      <template #content>
-        <div i-ph-tree-duotone /> Tree shake
+    <FlowmapExpandable
+      v-if="renderChunkCalls.length"
+      v-model:expanded="flowExpandRenderChunks"
+      label="Render Chunk"
+      expandable
+      :active-start="isSelectedAncestor(renderChunks[0])"
+      :active-end="isSelectedAncestor(info.assets[0])"
+    >
+      <template #node>
+        <div class="i-ph-code-duotone" /> Render Chunk
+        <span class="op50 text-xs">({{ renderChunkCalls.length }})</span>
       </template>
-    </FlowmapNode> -->
+      <template #container>
+        <FlowmapNodeModuleInfo
+          v-for="(item, index) of renderChunks"
+          :key="item.id"
+          :item="item"
+          :session="session"
+          :chunk-id-visible="info.chunks.length > 1"
+          :active="isSelectedAncestor(item)"
+          :class="index > 0 && item.type !== 'no_changes_hide' ? 'pt-2' : ''"
+          @select="handleSelect"
+          @toggle-show-all="flowShowAllRenderChunks = !flowShowAllRenderChunks"
+        />
+      </template>
+    </FlowmapExpandable>
 
     <FlowmapExpandable
       v-model:expanded="flowExpandAssets"
