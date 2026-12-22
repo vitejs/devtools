@@ -15,6 +15,7 @@ const config: StorybookConfig = {
     '../../packages/ui/src/components/**/*.stories.@(ts|js)',
   ],
   addons: ['@storybook/addon-docs'],
+  typescript: { docgenTsconfig: '../tsconfig.json' },
   framework: {
     name: '@storybook/vue3-vite',
     // The package ships raw .vue; disable docgen so it doesn't re-parse compiled output.
