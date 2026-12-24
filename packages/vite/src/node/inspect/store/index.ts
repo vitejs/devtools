@@ -693,7 +693,6 @@ class PayloadViteInspectStore implements ViteInspectStore {
         if (linkedResolveIds.has(item))
           continue
         linkedResolveIds.add(item)
-        addInvalid(item.sourceId, item.sourcePublicId)
         addInvalid(item.result, item.resultPublicId)
       }
     }

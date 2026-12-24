@@ -1406,6 +1406,28 @@ describe('vite inspect invalidation', () => {
     expect(await ctx.store.getResolveIdList(scope)).toEqual([])
   })
 
+  it('keeps unrelated modules resolved from the same relative specifier', async () => {
+    const { ctx, envCtx } = await createFixture()
+    const scope = envCtx.scope
+    const a = '/a/utils.ts'
+    const b = '/b/utils.ts'
+    ctx.store.recordResolveId(scope, './utils', './utils', { name: 'resolver', result: a, start: 0, end: 1 }, a)
+    ctx.store.recordResolveId(scope, './utils', './utils', { name: 'resolver', result: b, start: 0, end: 1 }, b)
+    ctx.store.recordTransform(scope, a, a, info('a'), 'const a = 1')
+    ctx.store.recordTransform(scope, b, b, info('b'), 'const b = 1')
+    await ctx.store.flush()
+
+    ctx.store.invalidate(scope, a, a)
+    await ctx.store.flush()
+
+    expect(await ctx.store.getModuleIds(scope)).toEqual([b])
+    expect(await ctx.store.getModuleTransforms(scope, b)).toMatchObject([
+      { name: '__load__', result: 'const b = 1' },
+      info('b'),
+    ])
+    expect(await ctx.store.getResolveIdList(scope)).toMatchObject([{ sourceId: './utils', result: b }])
+  })
+
   it('does not reach removed modules through stale links', async () => {
     const { ctx, envCtx } = await createFixture()
     const scope = envCtx.scope
