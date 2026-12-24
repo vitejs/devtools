@@ -135,6 +135,12 @@ export function DevToolsViteInspect(): PluginWithDevTools {
       }
     },
 
+    async closeServer({ reason }) {
+      // Vite doesn't call `server.close` on restart. Keep the store when another server may still use this plugin instance.
+      if (reason === 'restart' && inspectContext?.idToInstances.size === 1)
+        await inspectContext.close().catch(() => {})
+    },
+
     hotUpdate({ modules }) {
       if (!inspectContext)
         return
