@@ -724,6 +724,11 @@ class PayloadViteInspectStore implements ViteInspectStore {
     }
     this.archives?.payloads.reclaim(reclaimed)
 
+    // Drop resolutions from invalidated modules, but keep the modules they resolve to.
+    for (const id of invalidIds) {
+      for (const item of data.resolveIds.get(id) ?? [])
+        linkedResolveIds.add(item)
+    }
     deleteResolveIds(data, linkedResolveIds)
 
     for (const id of invalidPublicIds) {
@@ -892,9 +897,7 @@ function addResolveId(data: ScopeData, item: ViteInspectResolveIdItem): void {
     data.resolveIds.set(item.sourceId, items)
   }
   items.push(item)
-  addToIndex(data.resolveIdsById, item.sourceId, item)
   addToIndex(data.resolveIdsById, item.result, item)
-  addToIndex(data.resolveIdsByPublicId, item.sourcePublicId, item)
   addToIndex(data.resolveIdsByPublicId, item.resultPublicId, item)
 }
 
@@ -902,9 +905,7 @@ function deleteResolveIds(data: ScopeData, items: Set<ViteInspectResolveIdItem>)
   const sourceIds = new Set<string>()
   for (const item of items) {
     sourceIds.add(item.sourceId)
-    removeFromIndex(data.resolveIdsById, item.sourceId, item)
     removeFromIndex(data.resolveIdsById, item.result, item)
-    removeFromIndex(data.resolveIdsByPublicId, item.sourcePublicId, item)
     removeFromIndex(data.resolveIdsByPublicId, item.resultPublicId, item)
   }
   for (const sourceId of sourceIds) {
