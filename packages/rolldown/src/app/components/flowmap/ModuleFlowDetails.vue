@@ -7,13 +7,21 @@ import { computed } from 'vue'
 import { settings } from '~~/app/state/settings'
 
 const props = defineProps<{
-  selected: RolldownChunkInfo | RolldownModuleFlowNode | null
+  selected: RolldownModuleFlowNode | null
+  chunks: RolldownChunkInfo[]
   session: SessionContext
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+const selectedChunk = computed(() => {
+  const selected = props.selected
+  if (selected?.type === 'render_chunk')
+    return props.chunks.find(chunk => chunk.chunk_id === selected.chunk_id)
+  return selected?.type === 'chunk' ? selected : undefined
+})
 
 const codeDisplay = computed(() => {
   if (!props.selected)
@@ -49,10 +57,10 @@ function handleClose() {
     class="bg-glass w-full h-full border border-base rounded-lg of-hidden flex flex-col"
     :class="codeDisplay?.from && codeDisplay?.to ? '' : 'border-dashed'"
   >
-    <template v-if="selected?.type === 'chunk'">
+    <template v-if="selectedChunk">
       <div class="p4 h-full of-auto" style="overscroll-behavior: contain">
         <DataChunkDetails
-          :chunk="selected"
+          :chunk="selectedChunk"
           :session="session"
         />
       </div>

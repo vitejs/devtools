@@ -9,6 +9,7 @@ export interface ReaderIndex {
   lastBytes: number
   lastTimestamp: number
   moduleEventIndex: Map<string, ModuleEventIndex>
+  renderChunkIndex: Map<number, IndexedHookCall[]>
   stringRefIndex: Map<string, LineLocation>
   pendingHookCallStarts: Map<string, PendingHookCallStart>
   assetsReadyLocations: LineLocation[]
@@ -20,7 +21,7 @@ export interface ReaderIndexLogStat {
 }
 
 const MAGIC = 0x58494452 // "RDIX"
-export const READER_INDEX_CODEC_VERSION = 1
+export const READER_INDEX_CODEC_VERSION = 2
 const SLICE_MS = 8
 const CHUNK_BYTES = 4 * 1024 * 1024
 const HOOK_KINDS = ['resolveIds', 'loads', 'transforms'] as const
@@ -151,6 +152,17 @@ export async function encodeReaderIndex(index: ReaderIndex, stat: ReaderIndexLog
     await pause()
   }
 
+  writer.u32(index.renderChunkIndex.size)
+  for (const [chunkId, calls] of index.renderChunkIndex) {
+    writer.u32(chunkId)
+    writer.u32(calls.length)
+    for (const call of calls) {
+      writer.location(call.start)
+      writer.location(call.end)
+    }
+    await pause()
+  }
+
   writer.u32(index.stringRefIndex.size)
   for (const [id, location] of index.stringRefIndex) {
     writer.string(id)
@@ -201,6 +213,16 @@ export async function decodeReaderIndex(buffer: Buffer, stat: ReaderIndexLogStat
       await pause()
     }
 
+    const renderChunkIndex = new Map<number, IndexedHookCall[]>()
+    for (let count = reader.u32(); count > 0; count--) {
+      const chunkId = reader.u32()
+      const calls: IndexedHookCall[] = []
+      for (let remaining = reader.u32(); remaining > 0; remaining--)
+        calls.push({ start: reader.location(), end: reader.location() })
+      renderChunkIndex.set(chunkId, calls)
+      await pause()
+    }
+
     const stringRefIndex = new Map<string, LineLocation>()
     for (let count = reader.u32(); count > 0; count--) {
       stringRefIndex.set(reader.string(), reader.location())
@@ -220,7 +242,7 @@ export async function decodeReaderIndex(buffer: Buffer, stat: ReaderIndexLogStat
 
     if (!reader.done)
       return undefined
-    return { lastBytes, lastTimestamp, moduleEventIndex, stringRefIndex, pendingHookCallStarts, assetsReadyLocations }
+    return { lastBytes, lastTimestamp, moduleEventIndex, renderChunkIndex, stringRefIndex, pendingHookCallStarts, assetsReadyLocations }
   }
   catch {
     return undefined
