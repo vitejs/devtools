@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ViteInspectContext } from '../inspect/context'
-import { hijackPlugin } from '../inspect/hijack'
+import { hijackPlugins } from '../inspect/hijack'
 import { createInspectPayloadStore } from '../inspect/store/payload'
 
 const contexts: ViteInspectContext[] = []
@@ -648,7 +648,7 @@ describe('vite inspect context', () => {
         },
       }
     }
-    hijackPlugin(plugin, ctx)
+    hijackPlugins(vite.config, ctx)
 
     const calls = Array.from({ length: 4 }, (_, index) => {
       return (plugin.transform as any).call(
@@ -678,7 +678,7 @@ describe('vite inspect context', () => {
       transform: NonNullable<Plugin['transform']>
     }
     plugin.transform = code => `${code}\n// transformed`
-    hijackPlugin(plugin, ctx)
+    hijackPlugins(vite.config, ctx)
     await ctx.close()
 
     expect((plugin.transform as any).call(
@@ -843,7 +843,7 @@ describe('vite inspect context', () => {
     }
     plugin.load = () => ''
 
-    hijackPlugin(plugin, ctx)
+    hijackPlugins(vite.config, ctx)
     await (plugin.load as any).call({ environment: env }, '/src/empty.ts')
 
     await expect(envCtx.getPluginDetails(1)).resolves.toMatchObject({
@@ -1318,7 +1318,7 @@ describe('vite inspect hook timing', () => {
       transform: NonNullable<Plugin['transform']>
     }
     plugin.transform = code => `${code}\n// sync`
-    hijackPlugin(plugin, ctx)
+    hijackPlugins(vite.config, ctx)
 
     const result = (plugin.transform as any).call({ environment: env }, 'const value = 1', '/src/sync.ts')
     expect(result).toBe('const value = 1\n// sync')
@@ -1338,14 +1338,13 @@ describe('vite inspect hook timing', () => {
       transform: NonNullable<Plugin['transform']>
     }
     asyncPlugin.transform = async code => `${code}\n// async`
-    hijackPlugin(asyncPlugin, ctx)
     const failingPlugin = vite.config.plugins[2]! as Plugin & {
       transform: NonNullable<Plugin['transform']>
     }
     failingPlugin.transform = () => {
       throw new Error('sync failure')
     }
-    hijackPlugin(failingPlugin, ctx)
+    hijackPlugins(vite.config, ctx)
 
     const pending = (asyncPlugin.transform as any).call({ environment: env }, 'const value = 1', '/src/async.ts')
     expect(pending).toBeInstanceOf(Promise)
