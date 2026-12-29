@@ -1389,6 +1389,48 @@ describe('vite inspect public module ids', () => {
 describe('vite inspect invalidation', () => {
   const info = (name: string) => ({ name, result: `export const name = '${name}'`, start: 0, end: 1 })
 
+  it('keeps wrapper data when invalidating its resolve source', async () => {
+    const { ctx, envCtx } = await createFixture()
+    const scope = envCtx.scope
+    const wrapper = '\0wrap:/a.ts'
+    ctx.store.recordTransform(scope, '/a.ts', '/a.ts', info('a'), 'const a = 1')
+    ctx.store.recordTransform(scope, wrapper, wrapper, info('wrapper'), 'const wrapper = 1')
+    ctx.store.recordResolveId(scope, '/a.ts', '/a.ts', { name: 'resolver', result: wrapper, start: 0, end: 1 }, wrapper)
+    await ctx.store.flush()
+
+    ctx.store.invalidate(scope, '/a.ts', '/a.ts')
+    await ctx.store.flush()
+
+    expect(await ctx.store.getModuleTransforms(scope, '/a.ts')).toEqual([])
+    expect(await ctx.store.getModuleTransforms(scope, wrapper)).toMatchObject([
+      { name: '__load__', result: 'const wrapper = 1' },
+      info('wrapper'),
+    ])
+    expect(await ctx.store.getResolveIdList(scope)).toEqual([])
+  })
+
+  it('uses fresh transforms after invalidating a module with multiple resolutions', async () => {
+    const { ctx, envCtx } = await createFixture()
+    const scope = envCtx.scope
+    const wrapper = '\0wrap:/a.ts'
+    ctx.store.recordTransform(scope, '/a.ts', '/a.ts', info('old'), 'const old = 1')
+    ctx.store.recordTransform(scope, wrapper, wrapper, info('wrapper'), 'const wrapper = 1')
+    ctx.store.recordResolveId(scope, '/a.ts', '/a.ts', { name: 'resolver', result: '/a.ts', start: 0, end: 1 }, '/a.ts')
+    ctx.store.recordResolveId(scope, '/a.ts', '/a.ts', { name: 'resolver', result: wrapper, start: 1, end: 2 }, wrapper)
+    await ctx.store.flush()
+
+    ctx.store.invalidate(scope, '/a.ts', '/a.ts')
+    ctx.store.recordTransform(scope, '/a.ts', '/a.ts', info('new'), 'const new = 1')
+
+    await expect(envCtx.getModuleTransformInfo('/a.ts')).resolves.toMatchObject({
+      resolvedId: '/a.ts',
+      transforms: [
+        { name: '__load__', result: 'const new = 1' },
+        info('new'),
+      ],
+    })
+  })
+
   it('clears modules linked only through a public id and keeps unrelated modules', async () => {
     const { ctx, envCtx } = await createFixture()
     const scope = envCtx.scope
