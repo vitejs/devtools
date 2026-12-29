@@ -171,10 +171,11 @@ export function DevToolsViteInspect(): PluginWithDevTools {
       const state: InspectServerState = { pendingEnvironments: new Set(Object.keys(server.environments)) }
       servers.set(config, state)
 
-      // Vite absorbs closeBundle errors. Surface store failures on explicit shutdown.
+      // An earlier closeBundle hook can throw before ours runs. Vite absorbs the error.
       const closeServer = server.close.bind(server)
       server.close = async () => {
         await closeServer()
+        await releaseConfig(config)
         await state.storeClose
       }
 
@@ -184,6 +185,8 @@ export function DevToolsViteInspect(): PluginWithDevTools {
         const restart: PendingRestart = { server }
         try {
           await restarting.run(restart, restartServer, forceOptimize)
+          if (server.config !== config)
+            await releaseConfig(config)
         }
         catch (error) {
           if (server.config === restart.previous)

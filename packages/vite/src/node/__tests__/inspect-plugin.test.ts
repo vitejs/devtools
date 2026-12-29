@@ -73,6 +73,23 @@ describe('devToolsViteInspect', () => {
     }
   })
 
+  it.each(['close', 'restart'] as const)('closes the store on %s if an earlier closeBundle hook throws', async (method) => {
+    const fail: Plugin = {
+      name: 'test:fail-close-bundle',
+      enforce: 'pre',
+      closeBundle() {
+        throw new Error('Bundle cleanup failed')
+      },
+    }
+    const server = await createRestartServer(() => [fail, DevToolsViteInspect()])
+    const ctx = await checkTransform(server)
+    const close = vi.spyOn(ctx.store, 'close')
+    await server[method]()
+    expect(close).toHaveResolvedTimes(1)
+    if (method === 'restart')
+      expect(await checkTransform(server)).not.toBe(ctx)
+  })
+
   it('keeps the store open when reusing the plugin on restart', async () => {
     const server = await createRestartServer(DevToolsViteInspect())
     const ctx = await checkTransform(server)
