@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createServer } from 'vite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ViteInspectContext } from '../inspect/context'
-import { hijackPlugin } from '../inspect/hijack'
+import { hijackPlugins } from '../inspect/hijack'
 import { setupEnvironmentInvalidation, trackTransformRequestId } from '../inspect/server'
 
 interface InspectServerFixture {
@@ -40,7 +40,7 @@ async function createInspectServer(
     enforce: 'pre',
     async configResolved(config) {
       inspectContext = await ViteInspectContext.create(storeOptions)
-      config.plugins.forEach(plugin => hijackPlugin(plugin, inspectContext!))
+      hijackPlugins(config, inspectContext)
     },
     configureServer(server) {
       const vite = inspectContext!.getViteContext(server.config)

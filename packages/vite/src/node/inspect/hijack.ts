@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite'
+import type { Environment, Plugin, ResolvedConfig } from 'vite'
 import type { ViteInspectContext } from './context'
 import {
   isTransformRequestStale,
@@ -88,8 +88,31 @@ function measureHook(fn: (...args: any[]) => any, context: any, args: any[], set
 }
 
 const hijackedPlugins = new WeakSet<Plugin>()
+const contexts = new WeakMap<ResolvedConfig, ViteInspectContext>()
 
-export function hijackPlugin(plugin: Plugin, ctx: ViteInspectContext): void {
+export function hijackPlugins(config: ResolvedConfig, ctx: ViteInspectContext): void {
+  const alreadyWrapped = contexts.has(config)
+  contexts.set(config, ctx)
+  if (!alreadyWrapped)
+    config.plugins.forEach(hijackPlugin)
+}
+
+export function detachHijackContext(config: ResolvedConfig): ViteInspectContext | undefined {
+  const ctx = contexts.get(config)
+  contexts.delete(config)
+  return ctx
+}
+
+// A plugin can outlive the store that first wrapped its hooks.
+function getEnvContext(env: Environment | undefined, id?: string) {
+  if (!env)
+    return
+  const ctx = contexts.get(env.getTopLevelConfig())
+  if (ctx && (id === undefined || ctx.filter(id)))
+    return ctx.getEnvContext(env)
+}
+
+function hijackPlugin(plugin: Plugin): void {
   if (hijackedPlugins.has(plugin))
     return
   hijackedPlugins.add(plugin)
@@ -98,7 +121,7 @@ export function hijackPlugin(plugin: Plugin, ctx: ViteInspectContext): void {
     const code = args[0] as string
     const id = args[1] as string
     const transformRequest = trackTransformRequestId(id)
-    const envContext = ctx.filter(id) ? ctx.getEnvContext(context?.environment) : undefined
+    const envContext = getEnvContext(context?.environment, id)
     if (!envContext)
       return fn.apply(context, args)
 
@@ -126,7 +149,7 @@ export function hijackPlugin(plugin: Plugin, ctx: ViteInspectContext): void {
   hijackHook(plugin, 'load', (fn, context, args) => {
     const id = args[0] as string
     const transformRequest = trackTransformRequestId(id)
-    const envContext = ctx.getEnvContext(context?.environment)
+    const envContext = getEnvContext(context?.environment)
     if (!envContext)
       return fn.apply(context, args)
 
@@ -163,7 +186,7 @@ export function hijackPlugin(plugin: Plugin, ctx: ViteInspectContext): void {
   hijackHook(plugin, 'resolveId', (fn, context, args) => {
     const id = args[0] as string
     const transformRequest = trackTransformRequestId(id)
-    const envContext = ctx.filter(id) ? ctx.getEnvContext(context?.environment) : undefined
+    const envContext = getEnvContext(context?.environment, id)
     if (!envContext)
       return fn.apply(context, args)
 

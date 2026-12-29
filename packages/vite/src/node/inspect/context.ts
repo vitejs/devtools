@@ -105,6 +105,16 @@ export class ViteInspectContext {
     return vite
   }
 
+  removeViteContext(config: ResolvedConfig): void {
+    const vite = this.configToInstances.get(config)
+    if (!vite)
+      return
+    for (const env of vite.environments.values())
+      env.clearScope()
+    this.configToInstances.delete(config)
+    this.idToInstances.delete(vite.id)
+  }
+
   getEnvContext(env: Environment | undefined): ViteInspectEnvironmentContext | undefined {
     if (!env)
       return undefined

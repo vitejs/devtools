@@ -1,6 +1,7 @@
 import type { PluginWithDevTools } from '@vitejs/devtools-kit'
-import type { ResolvedConfig, ResolveFn } from 'vite'
+import type { ResolvedConfig, ResolveFn, ViteDevServer } from 'vite'
 import type { ViteInspectModuleUpdatedSharedState } from '../rpc/inspect-module-updated'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { debounce } from 'perfect-debounce'
@@ -11,13 +12,28 @@ import {
   notifyViteInspectModuleUpdated,
 } from '../rpc/inspect-module-updated'
 import { setViteInspectContext, ViteInspectContext } from './context'
-import { hijackPlugin } from './hijack'
+import { detachHijackContext, hijackPlugins } from './hijack'
 import {
   isTransformRequestStale,
   setupEnvironmentInvalidation,
   setupMiddlewarePerformance,
   trackTransformRequestId,
 } from './server'
+
+interface InspectServerState {
+  pendingEnvironments: Set<string>
+  storeClose?: Promise<void>
+}
+
+interface PendingRestart {
+  server?: ViteDevServer
+  previous?: ResolvedConfig
+  discard?: () => Promise<void>
+}
+
+// A restart can load a fresh plugin instance.
+const servers = new WeakMap<ResolvedConfig, InspectServerState>()
+const restarting = new AsyncLocalStorage<PendingRestart>()
 
 export function DevToolsViteInspect(): PluginWithDevTools {
   let inspectContext: ViteInspectContext | undefined
@@ -26,6 +42,38 @@ export function DevToolsViteInspect(): PluginWithDevTools {
   function notifyInspectModuleUpdated(ids: string[] | null = null) {
     if (inspectModuleUpdatedState)
       notifyViteInspectModuleUpdated(inspectModuleUpdatedState, ids)
+  }
+
+  function ensureInspectContext(config: ResolvedConfig): ViteInspectContext {
+    if (!inspectContext) {
+      const cacheDir = config.cacheDir || join(config.root, 'node_modules/.vite')
+      const storageDir = join(cacheDir, 'devtools', 'inspect')
+      inspectContext = ViteInspectContext.create({
+        filename: () => {
+          rmSync(storageDir, { recursive: true, force: true })
+          return join(storageDir, 'payloads.bin')
+        },
+      })
+    }
+    return inspectContext
+  }
+
+  async function releaseConfig(config: ResolvedConfig): Promise<void> {
+    const state = servers.get(config)
+    servers.delete(config)
+    const ctx = detachHijackContext(config)
+    if (!ctx)
+      return
+
+    ctx.removeViteContext(config)
+    if (ctx.configToInstances.size === 0 && inspectContext === ctx) {
+      inspectContext = undefined
+      inspectModuleUpdatedState = undefined
+      const close = ctx.close()
+      if (state)
+        state.storeClose = close
+      await close.catch(() => {})
+    }
   }
 
   return {
@@ -65,19 +113,18 @@ export function DevToolsViteInspect(): PluginWithDevTools {
       if (config.command !== 'serve')
         return
 
-      const cacheDir = config.cacheDir || join(config.root, 'node_modules/.vite')
-      const storageDir = join(cacheDir, 'devtools', 'inspect')
-      const ctx = inspectContext ??= ViteInspectContext.create({
-        filename: () => {
-          rmSync(storageDir, { recursive: true, force: true })
-          return join(storageDir, 'payloads.bin')
-        },
-      })
+      // Earlier configureServer hooks can warm Vite's transform cache.
+      hijackPlugins(config, ensureInspectContext(config))
 
-      const vite = ctx.getViteContext(config)
-      vite.registerEnvironmentNames(Object.keys(config.environments))
-
-      config.plugins.forEach(plugin => hijackPlugin(plugin, ctx))
+      // Claim the replacement before configureServer hooks can start other servers.
+      // Vite reuses inlineConfig except when forcing dependency optimization.
+      const restart = restarting.getStore()
+      const previous = restart?.server?.config
+      if (restart && previous && servers.has(previous) && previous !== restart.previous
+        && (config.inlineConfig === previous.inlineConfig || config.inlineConfig.forceOptimizeDeps)) {
+        restart.previous = previous
+        restart.discard = () => releaseConfig(config)
+      }
 
       const mutableConfig = config as ResolvedConfig & {
         createResolver: ResolvedConfig['createResolver']
@@ -95,7 +142,7 @@ export function DevToolsViteInspect(): PluginWithDevTools {
           if (result && result !== id && !isTransformRequestStale(transformRequest)) {
             const pluginName = aliasOnly ? 'alias' : 'vite:resolve (+alias)'
             const envName = ssr ? 'ssr' : 'client'
-            vite.environments.get(envName)?.recordResolveId(id, {
+            inspectContext?.configToInstances.get(config)?.environments.get(envName)?.recordResolveId(id, {
               name: pluginName,
               result,
               start,
@@ -109,42 +156,69 @@ export function DevToolsViteInspect(): PluginWithDevTools {
     },
 
     configureServer(server) {
-      const ctx = inspectContext
-      if (!ctx)
+      const config = server.config
+      if (config.command !== 'serve')
         return
 
+      const ctx = ensureInspectContext(config)
+      // The last shared server may have closed since configResolved.
+      hijackPlugins(config, ctx)
+
+      const vite = ctx.getViteContext(config)
+      vite.registerEnvironmentNames(Object.keys(config.environments))
+      setupEnvironmentInvalidation(server, vite)
+
+      const state: InspectServerState = { pendingEnvironments: new Set(Object.keys(server.environments)) }
+      servers.set(config, state)
+
+      // Vite absorbs closeBundle errors. Surface store failures on explicit shutdown.
       const closeServer = server.close.bind(server)
       server.close = async () => {
-        try {
-          await closeServer()
-        }
-        finally {
-          await ctx.close()
-        }
+        await closeServer()
+        await state.storeClose
       }
 
-      const vite = ctx.getViteContext(server.config)
-      Object.values(server.environments).forEach((env) => {
-        if (vite.isEnvironmentEnabled(env.name))
-          vite.getEnvContext(env)
-      })
-      setupEnvironmentInvalidation(server, vite)
+      // If the old server fails to close, Vite discards its replacement without closing it.
+      const restartServer = server.restart.bind(server)
+      server.restart = async (forceOptimize) => {
+        const restart: PendingRestart = { server }
+        try {
+          await restarting.run(restart, restartServer, forceOptimize)
+        }
+        catch (error) {
+          if (server.config === restart.previous)
+            await restart.discard?.()
+          throw error
+        }
+        finally {
+          // Watchers created during restart can outlive this call.
+          restart.server = undefined
+          restart.previous = undefined
+          restart.discard = undefined
+        }
+      }
 
       return () => {
         setupMiddlewarePerformance(vite, server.middlewares.stack)
       }
     },
 
-    async closeServer({ reason }) {
-      // Vite doesn't call `server.close` on restart. Keep the store when another server may still use this plugin instance.
-      if (reason === 'restart' && inspectContext?.idToInstances.size === 1)
-        await inspectContext.close().catch(() => {})
+    async closeBundle() {
+      const config = this.environment?.getTopLevelConfig()
+      if (!config || config.command !== 'serve')
+        return
+
+      // Startup can fail after a warm-up transform but before configureServer.
+      const pending = servers.get(config)?.pendingEnvironments
+      pending?.delete(this.environment.name)
+      if (pending?.size)
+        return
+      await releaseConfig(config)
     },
 
     hotUpdate({ modules }) {
-      if (!inspectContext)
-        return
-      if (!inspectContext.getEnvContext(this.environment))
+      const env = this.environment
+      if (!env || !inspectContext?.configToInstances.get(env.getTopLevelConfig())?.isEnvironmentEnabled(env.name))
         return
 
       notifyInspectModuleUpdated(modules.map(module => module.id).filter(id => id != null))
