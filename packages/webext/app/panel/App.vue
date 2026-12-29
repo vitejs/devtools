@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import BannerViteDevTools from '@vitejs/devtools-ui/components/Banner/BannerViteDevTools.vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { getInspectedWindowConnection } from './inspected-window'
 
 const viewerUrl = ref<string | null>(null)
@@ -11,12 +12,6 @@ const METADATA_RETRY_DELAY = 100
 function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
-
-const statusText = computed(() => {
-  return status.value === 'loading'
-    ? 'Connecting to Vite DevTools...'
-    : 'Vite DevTools unavailable'
-})
 
 async function resolveInspectedWindowConnection() {
   for (let i = 0; i < METADATA_RETRY_COUNT; i++) {
@@ -66,12 +61,19 @@ onUnmounted(() => {
     title="Vite DevTools"
     class="h-screen w-screen border-0"
   />
-  <div v-else class="h-screen w-screen flex items-center justify-center bg-[#1e1e1e] px-4 py-3 text-center text-[#cccccc]">
-    <div>
-      <p class="m0 text-base">
-        {{ statusText }}
+  <div v-else class="h-screen w-screen flex items-center justify-center bg-base px-5 py-5 text-center font-sans color-base antialiased">
+    <div class="flex flex-col items-center gap-3" role="status" aria-live="polite">
+      <BannerViteDevTools
+        class="!h-14px !color-inherit"
+        :class="status === 'loading' ? 'op85' : 'op72'"
+        role="img"
+        aria-label="Vite DevTools"
+      />
+      <p v-if="status === 'loading'" class="m-0 inline-flex items-center gap-2 text-13px font-500 leading-18px">
+        <span class="i-ph-circle-notch-bold h-15px w-15px shrink-0 color-active motion-safe:animate-spin" aria-hidden="true" />
+        Connecting to Vite DevTools...
       </p>
-      <p v-if="status === 'unavailable'" class="mb0 mt1 text-sm text-[#999999]">
+      <p v-else class="m-0 max-w-70 text-13px leading-18px op65">
         {{ errorMessage }}
       </p>
     </div>
