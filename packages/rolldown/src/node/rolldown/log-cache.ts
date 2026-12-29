@@ -2,6 +2,7 @@ import type { SessionMeta } from '@rolldown/debug'
 import type { Stats } from 'node:fs'
 import type { ModuleBuildMetrics } from '../../shared/types'
 import type { PluginBuildMetricsSummary, RolldownEventsManager } from './events-manager'
+import type { ReaderIndex } from './reader-index-codec'
 import fs from 'node:fs/promises'
 import { basename, dirname, join } from 'pathe'
 import { createPluginBuildMetricsSummary } from './events-manager'
@@ -40,14 +41,8 @@ export interface PendingHookCallStart {
   location: LineLocation
 }
 
-export interface RolldownLogCacheState {
-  lastBytes: number
-  lastTimestamp: number
+export interface RolldownLogCacheState extends ReaderIndex {
   lineNumber: number
-  moduleEventIndex: Map<string, ModuleEventIndex>
-  stringRefIndex: Map<string, LineLocation>
-  pendingHookCallStarts: Map<string, PendingHookCallStart>
-  assetsReadyLocations: LineLocation[]
   meta: SessionMeta | undefined
   readonly manager: RolldownEventsManager
   packageSummaryTimestamp: number
@@ -409,6 +404,7 @@ export class RolldownLogCache {
 
     this.restoreSessionSnapshot(sessionSummaryCache, state, moduleMetricsCache)
     state.moduleEventIndex = indexCache.moduleEventIndex
+    state.renderChunkIndex = indexCache.renderChunkIndex
     state.stringRefIndex = indexCache.stringRefIndex
     state.pendingHookCallStarts = indexCache.pendingHookCallStarts
     state.assetsReadyLocations = indexCache.assetsReadyLocations
@@ -570,6 +566,7 @@ export class RolldownLogCache {
 
   private clearReaderIndexState(state: RolldownLogCacheState) {
     state.moduleEventIndex = new Map()
+    state.renderChunkIndex = new Map()
     state.stringRefIndex = new Map()
     state.pendingHookCallStarts = new Map()
     state.assetsReadyLocations = []

@@ -256,20 +256,26 @@ export interface RolldownModuleNoChanges {
   type: 'no_changes_collapsed'
   id: string
   count: number
-  duration: number
+  duration?: number
 }
 
 export interface RolldownModuleNoChangesHide {
   type: 'no_changes_hide'
   id: string
   count: number
-  duration: number
+  duration?: number
+}
+
+export interface RolldownRenderChunkCall extends Required<BuildMetrics> {
+  id: string
+  unchanged: boolean
 }
 
 export interface RolldownChunkInfo extends ChunkInfo {
   type?: 'chunk'
   is_initial?: boolean
   asset?: AssetInfo
+  render_chunk_calls?: RolldownRenderChunkCall[]
 }
 
 export interface RolldownAssetInfo extends AssetInfo {
@@ -284,6 +290,7 @@ export type RolldownModuleFlowNode
     | RolldownModuleNoChangesHide
     | RolldownModuleTransformInfo
     | RolldownChunkInfo
+    | (RolldownRenderChunkCall & { type: 'render_chunk', chunk_id: number })
     | RolldownAssetInfo
 
 export interface RolldownChunkImport extends ChunkImport {

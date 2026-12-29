@@ -10,9 +10,11 @@ export interface ClientSettings {
   flowExpandTransforms: boolean
   flowExpandLoads: boolean
   flowExpandChunks: boolean
+  flowExpandRenderChunks: boolean
   flowExpandAssets: boolean
   flowShowAllTransforms: boolean
   flowShowAllLoads: boolean
+  flowShowAllRenderChunks: boolean
   moduleGraphViewType: 'list' | 'detailed-list' | 'graph' | 'folder'
   assetViewType: 'list' | 'folder' | 'treemap' | 'sunburst' | 'flamegraph'
   chartAnimation: boolean
@@ -37,9 +39,11 @@ export const settings = useLocalStorage<ClientSettings>(
     flowExpandTransforms: true,
     flowExpandLoads: true,
     flowExpandChunks: true,
+    flowExpandRenderChunks: true,
     flowExpandAssets: true,
     flowShowAllTransforms: false,
     flowShowAllLoads: false,
+    flowShowAllRenderChunks: false,
     moduleGraphViewType: 'list',
     assetViewType: 'list',
     chartAnimation: true,

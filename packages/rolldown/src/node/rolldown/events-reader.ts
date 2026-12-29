@@ -1,5 +1,5 @@
-import type { Event, HookLoadCallEnd, HookTransformCallEnd, HookTransformCallStart, SessionMeta } from '@rolldown/debug'
-import type { ModuleBuildMetrics, PluginBuildMetrics, RolldownModuleLoadInfo, RolldownModuleTransformInfo, RolldownResolveInfo } from '../../shared/types'
+import type { Event, HookTransformCallEnd, SessionMeta } from '@rolldown/debug'
+import type { ModuleBuildMetrics, PluginBuildMetrics, RolldownModuleLoadInfo, RolldownModuleTransformInfo, RolldownRenderChunkCall, RolldownResolveInfo } from '../../shared/types'
 import type { IndexedHookCall, LineLocation, ModuleEventIndex, PendingHookCallStart, PluginBuildMetricsSummary, RolldownLogCacheState } from './log-cache'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -46,7 +46,6 @@ interface ModuleMetricsCacheEntry {
   bytes: number
 }
 
-type ContentEvent = HookLoadCallEnd | HookTransformCallStart | HookTransformCallEnd
 type IndexedEvent = Event & { event_id?: string }
 
 interface ReadEventLinesOptions {
@@ -63,7 +62,7 @@ interface SkippedEventLine {
   preview: Buffer
 }
 
-function getDeferredContent(event: ContentEvent, refs: Set<string>): DeferredContent {
+function getDeferredContent(event: { content: string | null }, refs: Set<string>): DeferredContent {
   if (typeof event.content !== 'string') {
     return {
       value: null,
@@ -224,6 +223,7 @@ export class RolldownEventsReader {
   private pendingSummaryRead: Promise<void> | undefined
   private lineNumber: number = 0
   private moduleEventIndex: Map<string, ModuleEventIndex> = new Map()
+  private renderChunkIndex: Map<number, IndexedHookCall[]> = new Map()
   private stringRefIndex: Map<string, LineLocation> = new Map()
   private pendingHookCallStarts: Map<string, PendingHookCallStart> = new Map()
   private moduleMetricsCache: Map<string, ModuleMetricsCacheEntry> = new Map()
@@ -799,6 +799,31 @@ export class RolldownEventsReader {
       return
     }
 
+    if (event.action === 'ChunkGraphReady') {
+      // A later output can reuse chunk IDs. Match the manager's per-ID replacement.
+      for (const chunk of event.chunks)
+        this.renderChunkIndex.delete(chunk.chunk_id)
+      return
+    }
+
+    if (event.action === 'HookRenderChunkStart' && event.call_id && event.chunk_id != null) {
+      this.pendingHookCallStarts.set(event.call_id, { location })
+      return
+    }
+
+    if (event.action === 'HookRenderChunkEnd' && event.call_id) {
+      const start = this.pendingHookCallStarts.get(event.call_id)
+      this.pendingHookCallStarts.delete(event.call_id)
+      if (!start || event.chunk_id == null)
+        return
+
+      // Plugins run sequentially within each chunk, even when chunks overlap.
+      const calls = this.renderChunkIndex.get(event.chunk_id) ?? []
+      calls.push({ start: start.location, end: location })
+      this.renderChunkIndex.set(event.chunk_id, calls)
+      return
+    }
+
     if (event.action === 'ModuleGraphReady') {
       this.pendingHookCallStarts.clear()
     }
@@ -861,6 +886,49 @@ export class RolldownEventsReader {
     }
 
     return values
+  }
+
+  async readRenderChunkCalls(chunkId: number): Promise<RolldownRenderChunkCall[]> {
+    await this.read()
+    const index = this.renderChunkIndex.get(chunkId)
+    if (!index)
+      return []
+
+    const events = await this.readEventsAt(index.flatMap(call => [call.start, call.end]))
+    const refs = new Set<string>()
+    const calls = []
+    for (let i = 0; i < events.length; i += 2) {
+      const start = events[i]
+      const end = events[i + 1]
+      if (start?.action !== 'HookRenderChunkStart' || end?.action !== 'HookRenderChunkEnd' || start.chunk_id !== chunkId)
+        continue
+
+      calls.push({
+        start,
+        end,
+        from: getDeferredContent(start, refs),
+        to: getDeferredContent(end, refs),
+      })
+    }
+
+    const values = await this.readStringRefs(refs)
+    return calls.map(({ start, end, from, to }) => {
+      const input = resolveDeferredContent(from, values) ?? ''
+      const output = resolveDeferredContent(to, values) ?? input
+      const unchanged = input === output
+      const size = getContentByteSize(input)
+      return {
+        id: start.call_id,
+        plugin_id: start.plugin_id,
+        plugin_name: start.plugin_name,
+        timestamp_start: +start.timestamp,
+        timestamp_end: +end.timestamp,
+        duration: +end.timestamp - +start.timestamp,
+        source_code_size: size,
+        transformed_code_size: unchanged ? size : getContentByteSize(output),
+        unchanged,
+      }
+    })
   }
 
   async readModuleBuildMetrics(module: string): Promise<ModuleBuildMetrics> {
@@ -1305,6 +1373,12 @@ export class RolldownEventsReader {
           this.moduleEventIndex = value
         },
       },
+      renderChunkIndex: {
+        get: () => this.renderChunkIndex,
+        set: (value: Map<number, IndexedHookCall[]>) => {
+          this.renderChunkIndex = value
+        },
+      },
       stringRefIndex: {
         get: () => this.stringRefIndex,
         set: (value: Map<string, LineLocation>) => {
@@ -1372,6 +1446,7 @@ export class RolldownEventsReader {
     this.manager.dispose()
     this.lineNumber = 0
     this.moduleEventIndex.clear()
+    this.renderChunkIndex.clear()
     this.stringRefIndex.clear()
     this.pendingHookCallStarts.clear()
     this.clearModuleMetricsCache()
